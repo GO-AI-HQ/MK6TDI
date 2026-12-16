@@ -1,1 +1,31 @@
-# MK6TDI
+# MECHANIC | MK6TDI
+Private-by-design vehicle intelligence for JARVIS. An independent, read-only diagnostic application for the Mk6 Volkswagen TDI. No car control or live scanner connection is implemented.
+
+## Run locally
+Python 3.11+:
+```sh
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+export MECHANIC_USER=mechanic
+read -s MECHANIC_PASSWORD; export MECHANIC_PASSWORD
+uvicorn mechanic.api:app --host 127.0.0.1 --port 8000
+```
+Open http://127.0.0.1:8000. Browser HTTP Basic login protects all data and API routes. Use a strong password; never expose plain HTTP to the internet. The local SQLite database defaults to data/mechanic.db. Back it up securely. Never commit it.
+
+The dashboard supports manual diagnostic entries, source text imports, validated telemetry, maintenance/quotes, historical records, a local fault reference and optional OpenVAG lookup. Initial profile identifies the vehicle family only; enter private records after deploying securely. No sample values are presented as real readings.
+
+## OpenVAG
+Run a reviewed, pinned OpenVAG checkout separately using its own README; set OPENVAG_URL to its trusted private base URL. Lookups are best-effort and never substitute for OEM procedures. No upstream proprietary data or code is bundled.
+
+## JARVIS MCP
+```sh
+export MECHANIC_API_URL=http://127.0.0.1:8000
+python -m mechanic.mcp_server
+```
+Configure the MCP client for the stdio process above with MECHANIC_USER and MECHANIC_PASSWORD in its environment. The MCP exposes stored observations only; it cannot write data, send CAN commands, reset adaptations or clear codes. Use a separate restricted identity or gateway before any remote MCP deployment.
+
+## HTTPS and production
+The Dockerfile is a local/container starting point. For Cloud Run, do not use the ephemeral container filesystem as the system of record: migrate to managed PostgreSQL and configure authenticated HTTPS, service identities, secret management, access logs, backups and OAuth before real records are entered. Netlify frontend and custom hostname are planned, not configured. Do not publish personal vehicle records or scan files to GitHub. No hosting resources are created by this repository.
+
+See docs/architecture.md for dependency decisions and diagnostic guardrails. Run pytest for automated tests.
