@@ -8,7 +8,12 @@ mcp = FastMCP("MECHANIC")
 
 def get(path):
     url = os.environ.get("MECHANIC_API_URL", "http://127.0.0.1:8000").rstrip("/")
-    with httpx.Client(auth=(os.environ.get("MECHANIC_USER","mechanic"), os.environ["MECHANIC_PASSWORD"]), timeout=10, follow_redirects=False) as client:
+    token = os.getenv("MECHANIC_READ_TOKEN")
+    auth = None if token else (os.environ.get("MECHANIC_USER","mechanic"), os.environ["MECHANIC_PASSWORD"])
+    headers = {"X-Mechanic-Read-Token":token} if token else {}
+    if not url.startswith(("https://","http://127.0.0.1:","http://localhost:")):
+        raise ValueError("HTTPS required for remote API")
+    with httpx.Client(auth=auth, headers=headers, timeout=10, follow_redirects=False) as client:
         response = client.get(url + path)
         response.raise_for_status()
         return response.json()

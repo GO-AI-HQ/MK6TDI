@@ -5,36 +5,38 @@ import sqlite3
 from pathlib import Path
 from contextlib import closing
 import httpx
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import FileResponse
-from mechanic.core import Record, FAULTS, normalize_code, extract_codes, assess
+from mechanic.core import Record, FAULTS, normalize_code, assess
+from mechanic.store import records, save
 
 app = FastAPI(title="MECHANIC", docs_url=None, redoc_url=None, openapi_url=None)
-security = HTTPBasic()
+security = HTTPBasic(auto_error=False)
 STATIC = Path(__file__).resolve().parent.parent / "web"
 
-def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
+def authenticate(credentials: HTTPBasicCredentials | None = Depends(security)):
     user = os.getenv("MECHANIC_USER", "mechanic")
     password = os.getenv("MECHANIC_PASSWORD", "")
     if len(password) < 12:
         raise HTTPException(503, "Configure a password of at least 12 characters")
+    if credentials is None:
+        raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate":"Basic"})
     user_ok = secrets.compare_digest(credentials.username.encode(), user.encode())
     password_ok = secrets.compare_digest(credentials.password.encode(), password.encode())
     if not (user_ok and password_ok):
         raise HTTPException(401, "Unauthorized", headers={"WWW-Authenticate":"Basic"})
     return user
 
-def db():
-    path = Path(os.getenv("MECHANIC_DB", "data/mechanic.db"))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE IF NOT EXISTS records (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
-    return conn
+def read_access(credentials: HTTPBasicCredentials | None = Depends(security), x_mechanic_read_token: str | None = Header(default=None)):
+    token = os.getenv("MECHANIC_READ_TOKEN", "")
+    if token and len(token) >= 32 and x_mechanic_read_token and secrets.compare_digest(token.encode(), x_mechanic_read_token.encode()):
+        return "reader"
+    return authenticate(credentials)
 
-def records():
-    with closing(db()) as conn:
-        return [{"id":row[0], **json.loads(row[1])} for row in conn.execute("SELECT id,payload FROM records ORDER BY id DESC")]
+@app.get("/healthz")
+def healthz():
+    return {"status":"ok", "storage":"cloud" if os.getenv("MECHANIC_BUCKET") else "local"}
 
 @app.middleware("http")
 async def headers(request, call_next):
@@ -58,12 +60,16 @@ def js():
 def css():
     return FileResponse(STATIC / "style.css", media_type="text/css")
 
-@app.get("/api/records", dependencies=[Depends(authenticate)])
+@app.get("/api/records", dependencies=[Depends(read_access)])
 def list_records():
     return records()
 
 @app.post("/api/records", status_code=201, dependencies=[Depends(authenticate)])
-def add_record(record: Record):
+def add_record(record: Record, request: Request):
+    if request.headers.get('content-type', '').split(';')[0].lower() != 'application/json':
+        raise HTTPException(415, 'JSON required')
+    if request.headers.get('sec-fetch-site') == 'cross-site':
+        raise HTTPException(403, 'Cross-site writes forbidden')
     if record.kind == "fault":
         try:
             record.code = normalize_code(record.code or "")
@@ -73,15 +79,13 @@ def add_record(record: Record):
         raise HTTPException(422, "Telemetry requires value, unit and operating condition")
     if record.kind == "scan" and not record.notes.strip():
         raise HTTPException(422, "Paste or import scan text")
-    with closing(db()) as conn, conn:
-        cursor = conn.execute("INSERT INTO records(payload) VALUES (?)", (record.model_dump_json(),))
-        return {"id":cursor.lastrowid, **record.model_dump(mode="json")}
+    return save(record)
 
-@app.get("/api/assessment", dependencies=[Depends(authenticate)])
+@app.get("/api/assessment", dependencies=[Depends(read_access)])
 def assessment():
     return assess(records())
 
-@app.get("/api/fault/{code}", dependencies=[Depends(authenticate)])
+@app.get("/api/fault/{code}", dependencies=[Depends(read_access)])
 def lookup(code: str):
     try:
         code = normalize_code(code)
