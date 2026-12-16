@@ -37,3 +37,16 @@ def test_parser():
 def test_no_password(client,monkeypatch):
     monkeypatch.delenv("MECHANIC_PASSWORD")
     assert client.get("/api/records",auth=auth).status_code==503
+
+def test_read_only_token(client,monkeypatch):
+    token="synthetic-test-token-"*3
+    monkeypatch.setenv("MECHANIC_READ_TOKEN",token)
+    headers={"X-Mechanic-Read-Token":token}
+    assert client.get("/api/records",headers=headers).status_code==200
+    assert client.get("/api/assessment",headers=headers).status_code==200
+    payload={"kind":"scan","date":"2026-01-01","title":"Synthetic","notes":"P0401"}
+    assert client.post("/api/records",headers=headers,json=payload).status_code==401
+
+def test_cross_site_write(client):
+    payload={"kind":"scan","date":"2026-01-01","title":"Synthetic","notes":"P0401"}
+    assert client.post("/api/records",headers={"sec-fetch-site":"cross-site"},json=payload,auth=auth).status_code==403
