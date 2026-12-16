@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MECHANIC | JARVIS</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><header><div><span class="eyebrow">JARVIS / VEHICLE INTELLIGENCE</span><h1>MECHANIC<span class="accent">.</span></h1></div><span class="pill">READ-ONLY VEHICLE ACCESS</span></header>
+<main><section class="hero"><div><p class="eyebrow">VEHICLE 001 / MK6 TDI</p><h2>Volkswagen Jetta</h2><p>2013 · 2.0 TDI · lifecycle management</p></div><div><p class="eyebrow">LAST RECORDED ODOMETER</p><strong id="odometer">—</strong><p>Not live-connected</p></div></section>
+<section class="metrics" id="metrics"></section>
+<section class="panel"><h2>Diagnostic assessment</h2><p class="muted">Evidence-based triage, not a determination of roadworthiness.</p><div id="assessment"></div></section>
+<div class="columns"><section class="panel"><h2>Record observation</h2><form id="record">
+<label>Record type<select name="kind" id="kind"><option>scan</option><option>fault</option><option>telemetry</option><option>maintenance</option><option>quote</option></select></label>
+<div class="pair"><label>Date<input name="date" type="date" required></label><label>Mileage (mi)<input name="mileage" type="number" min="0" max="2000000"></label></div>
+<label>Title<input name="title" maxlength="160" required placeholder="DPF differential pressure"></label>
+<label>Fault code (if applicable)<input name="code" maxlength="16" placeholder="P2002"></label>
+<div class="pair"><label>Value<input name="value" type="number" step="any"></label><label>Unit<input name="unit" maxlength="32" placeholder="mbar"></label></div>
+<label>Operating condition<input name="condition" maxlength="300" placeholder="Warm idle; regeneration inactive"></label>
+<label>Evidence quality<select name="confidence"><option>unverified</option><option>provisional</option><option>confirmed</option><option>invalid</option></select></label>
+<label>Cost ($)<input name="cost" type="number" min="0" step=".01"></label>
+<label>Notes / original scan text<textarea name="notes" rows="5" maxlength="50000"></textarea></label>
+<label>Import plain text scan<input type="file" id="scanfile" accept=".txt,.log,text/plain"></label>
+<button type="submit">Save observation</button><p id="message" role="status"></p></form></section>
+<section class="panel"><h2>Fault intelligence</h2><form id="lookup"><label>VW / SAE code<input name="code" required placeholder="P2002"></label><button>Look up</button></form><div id="fault"></div><hr><h2>Vehicle profile</h2><p>ECU profile target: CJAA / TP2.0 / KWP2000. All measuring blocks require verified labels and units.</p><p class="muted">No fault clearing, ECU programming, actuator tests or forced regeneration are available through this platform.</p><hr><h2>Data portability</h2><button id="export" type="button">Export private JSON backup</button><p class="muted">Store the export securely; do not upload it to a public repository.</p></section></div>
+<section class="panel"><h2>Measurement history</h2><p class="muted">Only compare confirmed measurements of the same parameter, unit and operating condition.</p><div id="trends"></div></section>
+<section class="panel"><h2>Maintenance & diagnostic ledger</h2><div id="ledger"></div></section>
+</main><footer>MECHANIC / local diagnostic records · JARVIS integration via MCP · v0.1</footer></body></html>
