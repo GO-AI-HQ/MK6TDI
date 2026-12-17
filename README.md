@@ -41,3 +41,6 @@ Authenticated provider status, alias-aware local SQLite fault and component look
 
 ### CJAA / DQ250 measurement profiles
 Chart analysis now includes candidate profile, exact channel matches, expected unit provenance, missing/unmapped data and descriptive boost/EGR paired deviations. GET /api/profiles and a read-only MCP tool expose profile definitions. See docs/measurement-profiles.md.
+
+### Correlated diagnostics and telemetry explorer
+Authenticated GET `/api/diagnostics` correlates stored historical fault records, narrative leads and the latest recognized chart for each candidate profile. Each component includes source record IDs, confidence, conditions, and suggested inspection steps. No hard-coded repair thresholds or safe-to-drive determinations. The dashboard adds selectable channels, matched-unit overlays, separate scales for different/unknown units, a timestamped sample cursor, and discontinuities for missing data. Existing private charts are reanalyzed without changing stored records. Read-only MCP tool: `get_correlated_diagnostics`.
