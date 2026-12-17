@@ -164,3 +164,32 @@ def test_correlated_empty_and_read_only(client,monkeypatch):
     assert r.status_code==200 and r.json()["chart_count"]==0
     assert all(not c["evidence"] for c in r.json()["components"])
     assert client.post("/api/records",headers=h,json={"kind":"scan","date":"2026-01-01","title":"Not allowed","notes":"test"}).status_code==401
+
+def test_remote_mcp_auth_and_tools(monkeypatch,tmp_path):
+    from mechanic import mcp_server
+    monkeypatch.setenv("MECHANIC_DB",str(tmp_path/"mcp.db"))
+    monkeypatch.delenv("MECHANIC_BUCKET",raising=False)
+    monkeypatch.setenv("MECHANIC_PASSWORD","test-password-only")
+    token="synthetic-test-token-"*3
+    monkeypatch.setenv("MECHANIC_READ_TOKEN",token)
+    monkeypatch.setattr(mcp_server,"get",lambda path: {"test_path":path} if path=="/api/diagnostics" else [])
+    headers={"Authorization":"Bearer "+token,"Accept":"application/json, text/event-stream","MCP-Protocol-Version":"2025-03-26"}
+    with TestClient(app) as c:
+        msg={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"synthetic-jarvis","version":"1"}}}
+        assert c.post("/mcp/",json=msg).status_code==401
+        assert c.post("/mcp/",json=msg,auth=auth).status_code==401
+        assert c.post("/mcp/",json=msg,headers={**headers,"Origin":"https://untrusted.example"}).status_code==403
+        assert c.post("/mcp/",json=msg,headers={**headers,"Authorization":"Bearer invalid"}).status_code==401
+        init=c.post("/mcp/",json=msg,headers=headers)
+        assert init.status_code==200 and init.json()["result"]["serverInfo"]["name"]=="MECHANIC"
+        listing=c.post("/mcp/",json={"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}},headers=headers)
+        assert listing.status_code==200
+        tools=listing.json()["result"]["tools"]
+        assert len(tools)==11
+        assert all(t["annotations"]["readOnlyHint"] and not t["annotations"]["destructiveHint"] for t in tools)
+        assert "get_correlated_diagnostics" in {t["name"] for t in tools}
+        result=c.post("/mcp/",json={"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_correlated_diagnostics","arguments":{}}},headers=headers)
+        assert result.status_code==200
+        assert not result.json()["result"].get("isError",False)
+        assert "/api/diagnostics" in str(result.json()["result"])
+        assert c.post("/api/records",headers={"X-Mechanic-Read-Token":token},json={"kind":"scan","date":"2026-01-01","title":"not permitted","notes":"test"}).status_code==401
