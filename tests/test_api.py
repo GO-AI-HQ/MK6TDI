@@ -172,9 +172,17 @@ def test_remote_mcp_auth_and_tools(monkeypatch,tmp_path):
     monkeypatch.setenv("MECHANIC_PASSWORD","test-password-only")
     token="synthetic-test-token-"*3
     monkeypatch.setenv("MECHANIC_READ_TOKEN",token)
-    monkeypatch.setattr(mcp_server,"get",lambda path: {"test_path":path} if path=="/api/diagnostics" else [])
+    monkeypatch.delenv("OPENVAG_URL",raising=False)
+    monkeypatch.delenv("OPENVAG_DB_PATH",raising=False)
+    def reject_loopback(*args,**kwargs):
+        raise AssertionError("Hosted MCP must not make an HTTP request to itself")
+    monkeypatch.setattr(mcp_server.httpx,"Client",reject_loopback)
     headers={"Authorization":"Bearer "+token,"Accept":"application/json, text/event-stream","MCP-Protocol-Version":"2025-03-26"}
     with TestClient(app) as c:
+        chart=c.post("/api/charts",auth=auth,json={"date":"2026-01-01","title":"Synthetic MCP chart","csv":"time;DPF Temperatures: Engine speed (G28);Diesel particle filter: Particle filter differential pressure\\n0;800;3\\n500;900;5\\n".replace("\\n","\n")})
+        assert chart.status_code==201
+        chart_id=chart.json()["id"]
+        assert c.post("/api/records",auth=auth,json={"kind":"scan","date":"2026-01-01","title":"Synthetic MCP scan","notes":"Synthetic evidence P2002 P0401"}).status_code==201
         msg={"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"synthetic-jarvis","version":"1"}}}
         assert c.post("/mcp/",json=msg).status_code==401
         assert c.post("/mcp/",json=msg,auth=auth).status_code==401
@@ -191,5 +199,22 @@ def test_remote_mcp_auth_and_tools(monkeypatch,tmp_path):
         result=c.post("/mcp/",json={"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_correlated_diagnostics","arguments":{}}},headers=headers)
         assert result.status_code==200
         assert not result.json()["result"].get("isError",False)
-        assert "/api/diagnostics" in str(result.json()["result"])
+        assert "DPF / EGR" in str(result.json()["result"])
+        assert "chart_count" in str(result.json()["result"])
+        calls={
+            "get_vehicle_health":{}, "get_latest_scan":{}, "get_service_history":{},
+            "get_telemetry_history":{}, "decode_fault_code":{"code":"P2002"},
+            "list_recorded_charts":{}, "analyze_recorded_chart":{"chart_id":chart_id},
+            "get_openvag_status":{}, "lookup_vag_component":{"identifier":"G450"},
+            "get_measurement_profiles":{},
+        }
+        for i,(name,args) in enumerate(calls.items(),4):
+            call=c.post("/mcp/",json={"jsonrpc":"2.0","id":i,"method":"tools/call","params":{"name":name,"arguments":args}},headers=headers)
+            assert call.status_code==200,name
+            assert not call.json()["result"].get("isError",False), (name,call.json())
+        from mechanic.api import mcp_local_read
+        import pytest
+        with pytest.raises(ValueError):
+            mcp_local_read("/api/records/delete")
+        assert len(c.get("/api/records",auth=auth).json())==2
         assert c.post("/api/records",headers={"X-Mechanic-Read-Token":token},json={"kind":"scan","date":"2026-01-01","title":"not permitted","notes":"test"}).status_code==401

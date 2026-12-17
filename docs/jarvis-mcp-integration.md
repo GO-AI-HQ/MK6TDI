@@ -17,3 +17,6 @@ All tools annotate read-only, non-destructive intent. Treat returned diagnostic 
 
 ## Verification
 Run the API tests first. In production initialize MCP, list tools and invoke get_correlated_diagnostics and list_recorded_charts with an authorized token; verify 401 without a token, no browser Origin access, and that a token-only POST to /api/records is rejected. Confirm the original chart and historical record counts. Register the endpoint in the existing JARVIS registry only after identifying its actual source and authorization boundaries; perform an end-to-end JARVIS call. Do not broaden bucket IAM or transfer write credentials to JARVIS.
+
+## Hosted runtime transport correction
+Hosted MCP uses an explicit in-process read dispatcher to the same read functions as the REST API. Blocking reads run in worker threads; the standalone stdio bridge retains its HTTP client. The bearer authentication gate and browser-origin rejection remain unchanged. Regression tests use real synthetic SQLite records and reject HTTP client creation during hosted calls. No production data is in these tests. This corrects the staging tool invocation timeout; verify a fresh tagged revision before promoting traffic.
