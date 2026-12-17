@@ -110,3 +110,28 @@ function renderPlot(s){
  select.addEventListener("change",drawPlot);compare.addEventListener("change",drawPlot);slider.addEventListener("input",drawPlot);drawPlot();
  host.append(node("p","Recorded samples only; missing values break lines. Expected units are not encoded in CSV. Different or unknown units use separate axes.","muted"));
 }
+
+async function renderRepositories(){
+ const host=$("repositories");
+ try{
+  const result=await api("/api/integrations");
+  host.replaceChildren(node("p",result.scope,"muted"));
+  for(const r of result.repositories){
+   const e=node("article","","row"),a=node("a",r.name);
+   a.href=r.source;a.target="_blank";a.rel="noopener noreferrer";
+   e.append(a,node("div",r.integration+" · "+r.runtime,"tag"),node("p",r.capability),node("p","Dependency: "+r.dependency,"muted"),node("p","Pinned: "+r.revision.slice(0,12),"muted"));
+   host.append(e);
+  }
+ }catch(err){host.textContent=err.message}
+}
+$("labelpreview").addEventListener("submit",async e=>{
+ e.preventDefault();const host=$("labelresults");
+ try{
+  const result=await api("/api/labels/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)))});
+  host.replaceChildren(node("p",result.fields.length+" candidate fields · "+result.conflicts.length+" conflicts · "+result.unsupported_lines.length+" unsupported lines"));
+  for(const warning of result.warnings)host.append(node("p",warning,"muted"));
+  if(result.conflicts.length)host.append(node("p","Conflicting fields excluded: "+result.conflicts.join(", ")));
+  for(const field of result.fields)host.append(node("p",field.block+" — "+field.label+(field.context?" · "+field.context:"")));
+ }catch(err){host.textContent=err.message}
+});
+renderRepositories();
