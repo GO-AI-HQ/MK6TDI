@@ -13,6 +13,8 @@ from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
 from mechanic import openvag
+from mechanic.integrations import registry
+from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
 from mechanic.diagnostics import correlate
 from pydantic import BaseModel, Field
@@ -175,6 +177,26 @@ def measurement_profiles():
 @app.get("/api/diagnostics", dependencies=[Depends(read_access)])
 def diagnostic_intelligence():
     return correlate(records())
+
+@app.get("/api/integrations", dependencies=[Depends(read_access)])
+def repository_registry():
+    return registry()
+
+class LabelPreview(BaseModel):
+    controller: str = Field(min_length=3,max_length=80)
+    source: str = Field(min_length=1,max_length=240)
+    text: str = Field(min_length=1,max_length=50000)
+
+@app.post("/api/labels/preview", dependencies=[Depends(authenticate)])
+def label_preview(payload: LabelPreview, request: Request):
+    if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
+        raise HTTPException(415,"JSON required")
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(403,"Cross-site requests forbidden")
+    try:
+        return preview_labels(payload.text,payload.controller,payload.source)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
 
 def mcp_local_read(path):
     """Explicit internal read allowlist; never dispatch writes or arbitrary URLs.
