@@ -35,3 +35,6 @@ Set MECHANIC_BUCKET to a dedicated private Google Cloud Storage bucket for durab
 
 ## v0.3 OBDeleven charts
 Import original semicolon-delimited chart CSVs up to 50 KB via the dashboard. Original text and timestamped samples are retained privately; repeated identical exports are deduplicated on a best-effort basis. Missing values are not zero. Statistics and paired actual/requested errors are descriptive, not validated repair thresholds. Two read-only MCP chart tools expose historical chart records. No real vehicle exports are committed.
+
+## v0.4 OpenVAG reference integration
+Authenticated provider status, alias-aware local SQLite fault and component lookup, optional trusted HTTP API, and two read-only MCP tools. See [integration notes](docs/openvag-integration.md). An authorized database snapshot or reachable API is still required; no upstream corpus is bundled. Health endpoint: `/api/health`.

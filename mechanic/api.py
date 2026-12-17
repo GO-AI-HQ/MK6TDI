@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
+from mechanic import openvag
 from pydantic import BaseModel, Field
 from datetime import date
 
@@ -37,6 +38,7 @@ def read_access(credentials: HTTPBasicCredentials | None = Depends(security), x_
         return "reader"
     return authenticate(credentials)
 
+@app.get("/api/health")
 @app.get("/healthz")
 def healthz():
     return {"status":"ok", "storage":"cloud" if os.getenv("MECHANIC_BUCKET") else "local"}
@@ -94,18 +96,21 @@ def lookup(code: str):
         code = normalize_code(code)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
-    result = {"code":code, "local":FAULTS.get(code), "upstream":None, "upstream_status":"not configured"}
-    base = os.getenv("OPENVAG_URL")
-    if base:
-        try:
-            with httpx.Client(timeout=4, follow_redirects=False) as client:
-                response = client.get(base.rstrip("/") + "/api/v1/dtc/" + code)
-                response.raise_for_status()
-                result["upstream"] = response.json()
-                result["upstream_status"] = "available"
-        except (httpx.HTTPError, ValueError):
-            result["upstream_status"] = "unavailable"
-    return result
+    upstream = openvag.lookup("dtc", code)
+    return {"code":code,"local":FAULTS.get(code),"upstream":upstream["data"],"upstream_status":upstream["status"],
+            "upstream_source":upstream["source"],"upstream_caution":upstream["caution"]}
+
+@app.get("/api/integrations/openvag", dependencies=[Depends(read_access)])
+def openvag_status():
+    return openvag.status()
+
+@app.get("/api/components/{identifier}", dependencies=[Depends(read_access)])
+def component(identifier: str):
+    try:
+        return openvag.lookup("components", identifier)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
+
 
 class ChartImport(BaseModel):
     date: date

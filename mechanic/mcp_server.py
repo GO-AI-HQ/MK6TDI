@@ -54,5 +54,19 @@ def analyze_recorded_chart(chart_id: int) -> dict:
     """Return raw time series and descriptive statistics; not a safety clearance."""
     return get("/api/charts/" + str(chart_id))
 
+@mcp.tool()
+def get_openvag_status() -> dict:
+    """Return the diagnostic reference provider's real availability and dataset coverage."""
+    return get("/api/integrations/openvag")
+
+@mcp.tool()
+def lookup_vag_component(identifier: str) -> dict:
+    """Read reference information for a VAG component identifier; verify vehicle applicability."""
+    import re
+    identifier=identifier.strip().upper()
+    if not re.fullmatch(r"[A-Z][0-9]{1,5}",identifier):
+        raise ValueError("Invalid component identifier")
+    return get("/api/components/" + identifier)
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
