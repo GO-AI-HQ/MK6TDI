@@ -50,3 +50,19 @@ def test_read_only_token(client,monkeypatch):
 def test_cross_site_write(client):
     payload={"kind":"scan","date":"2026-01-01","title":"Synthetic","notes":"P0401"}
     assert client.post("/api/records",headers={"sec-fetch-site":"cross-site"},json=payload,auth=auth).status_code==403
+
+def test_obdeleven_chart(client):
+    csv="time;Engine RPM;Missing\n0;800;\n500;900;\n1000;1000;\n"
+    p={"date":"2026-01-01","title":"Synthetic chart","csv":csv}
+    r=client.post("/api/charts",json=p,auth=auth)
+    assert r.status_code==201
+    s=r.json()["summary"]
+    assert s["samples"]==3 and s["sample_hz"]==2
+    assert s["channels"]["Engine RPM"]["mean"]==900
+    assert s["channels"]["Missing"]["mean"] is None
+    assert client.post("/api/charts",json=p,auth=auth).json()["duplicate"]
+    assert client.get("/api/charts/"+str(r.json()["id"]),auth=auth).json()["summary"]["samples"]==3
+
+def test_chart_bad_timestamps(client):
+    p={"date":"2026-01-01","title":"Bad chart","csv":"time;RPM\n500;800\n0;800"}
+    assert client.post("/api/charts",json=p,auth=auth).status_code==422

@@ -32,3 +32,6 @@ See docs/architecture.md for dependency decisions and diagnostic guardrails. Run
 
 ## v0.2 cloud preview
 Set MECHANIC_BUCKET to a dedicated private Google Cloud Storage bucket for durable records. The runtime identity needs object viewer and creator privileges on that bucket only. No shared production database required. Set a strong MECHANIC_PASSWORD and independent MECHANIC_READ_TOKEN via Secret Manager. The token allows read-only API access and is accepted by the stdio MCP bridge; it cannot save observations. Deploy behind HTTPS. Browser login uses Basic authentication for this personal preview; Google OAuth and custom domain are later improvements. Never share credentials or put them in GitHub. Health endpoint exposes only availability and storage mode. No live scanner access.
+
+## v0.3 OBDeleven charts
+Import original semicolon-delimited chart CSVs up to 50 KB via the dashboard. Original text and timestamped samples are retained privately; repeated identical exports are deduplicated on a best-effort basis. Missing values are not zero. Statistics and paired actual/requested errors are descriptive, not validated repair thresholds. Two read-only MCP chart tools expose historical chart records. No real vehicle exports are committed.

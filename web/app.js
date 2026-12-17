@@ -19,3 +19,14 @@ $("scanfile").addEventListener("change",async e=>{const f=e.target.files[0];if(!
 $("lookup").addEventListener("submit",async e=>{e.preventDefault();const code=new FormData(e.currentTarget).get("code").trim();try{const x=await api("/api/fault/"+encodeURIComponent(code));$("fault").replaceChildren(node("h3",x.code));if(x.local){$("fault").append(node("p",x.local.title));for(const check of x.local.checks)$("fault").append(node("p","• "+check));const a=node("a","Reference");a.href=x.local.source;a.target="_blank";a.rel="noopener noreferrer";$("fault").append(a)}else $("fault").append(node("p","No local entry."));$("fault").append(node("p","OpenVAG: "+x.upstream_status,"muted"));if(x.upstream)$("fault").append(node("pre",JSON.stringify(x.upstream,null,2)))}catch(err){$("fault").replaceChildren(node("p",err.message))}});
 $("export").addEventListener("click",()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(all,null,2)],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="mechanic-private-backup.json";a.click();URL.revokeObjectURL(u)});
 refresh().catch(err=>{$("message").textContent=err.message});
+
+function renderChart(x){
+ const s=x.summary;
+ const host=$("chartsummary");host.replaceChildren(node("h3",s.samples+" samples / "+(s.duration_ms/1000).toFixed(2)+" sec"));
+ for(const [name,v] of Object.entries(s.channels)){const e=node("div","","row");e.append(node("strong",name),node("p",v.numeric_samples?"Min "+v.min+" · Mean "+v.mean.toFixed(3)+" · Max "+v.max+" · Missing "+v.missing_or_nonnumeric:"No numeric samples","muted"));host.append(e)}
+ for(const warning of s.warnings)host.append(node("p",warning,"muted"));
+}
+async function chartList(){const items=await api("/api/charts");$("chartlist").replaceChildren(...items.map(r=>{const b=node("button",r.date+" · "+r.title);b.type="button";b.addEventListener("click",async()=>{try{renderChart(await api("/api/charts/"+r.id))}catch(e){$("chartmessage").textContent=e.message}});return b}))}
+$("chartimport").elements.date.value=new Date().toISOString().slice(0,10);
+$("chartimport").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget.elements;try{if(f.file.files[0].size>50000)throw Error("Chart exceeds 50 KB");const x=await api("/api/charts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({date:f.date.value,title:f.title.value,condition:f.condition.value,csv:await f.file.files[0].text()})});renderChart(x);$("chartmessage").textContent=x.duplicate?"Already imported.":"Imported.";await chartList();await refresh()}catch(err){$("chartmessage").textContent=err.message}});
+chartList().catch(e=>{$("chartmessage").textContent=e.message});

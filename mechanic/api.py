@@ -10,6 +10,9 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import FileResponse
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
+from mechanic.obdeleven import parse_chart
+from pydantic import BaseModel, Field
+from datetime import date
 
 app = FastAPI(title="MECHANIC", docs_url=None, redoc_url=None, openapi_url=None)
 security = HTTPBasic(auto_error=False)
@@ -103,3 +106,36 @@ def lookup(code: str):
         except (httpx.HTTPError, ValueError):
             result["upstream_status"] = "unavailable"
     return result
+
+class ChartImport(BaseModel):
+    date: date
+    title: str = Field(min_length=1,max_length=160)
+    mileage: int | None = Field(default=None,ge=0,le=2000000)
+    condition: str = Field(default="",max_length=300)
+    csv: str = Field(min_length=1,max_length=50000)
+
+@app.post("/api/charts",status_code=201,dependencies=[Depends(authenticate)])
+def import_chart(payload: ChartImport, request: Request):
+    if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
+        raise HTTPException(415,"JSON required")
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(403,"Cross-site writes forbidden")
+    try:
+        summary = parse_chart(payload.csv)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
+    existing = next((r for r in records() if r["kind"]=="chart" and r["notes"]==payload.csv),None)
+    record = existing or save(Record(kind="chart", date=payload.date,title=payload.title,mileage=payload.mileage,
+                       condition=payload.condition,notes=payload.csv,confidence="provisional"))
+    return {"id":record["id"],"duplicate":existing is not None,"summary":summary}
+
+@app.get("/api/charts",dependencies=[Depends(read_access)])
+def list_charts():
+    return [{k:v for k,v in r.items() if k!="notes"} for r in records() if r["kind"]=="chart"]
+
+@app.get("/api/charts/{chart_id}",dependencies=[Depends(read_access)])
+def chart_detail(chart_id:int):
+    record=next((r for r in records() if r["kind"]=="chart" and r["id"]==chart_id),None)
+    if not record:
+        raise HTTPException(404,"Chart not found")
+    return {"record":{k:v for k,v in record.items() if k!="notes"},"summary":parse_chart(record["notes"])}
