@@ -8,7 +8,7 @@ import httpx
 from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.responses import FileResponse, JSONResponse
-from mechanic.mcp_server import mcp
+from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
@@ -22,8 +22,12 @@ mcp_http = mcp.streamable_http_app()
 
 @asynccontextmanager
 async def lifespan(app):
-    async with mcp.session_manager.run():
-        yield
+    set_local_reader(mcp_local_read)
+    try:
+        async with mcp.session_manager.run():
+            yield
+    finally:
+        set_local_reader(None)
 
 app = FastAPI(title="MECHANIC", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 security = HTTPBasic(auto_error=False)
@@ -171,6 +175,29 @@ def measurement_profiles():
 @app.get("/api/diagnostics", dependencies=[Depends(read_access)])
 def diagnostic_intelligence():
     return correlate(records())
+
+def mcp_local_read(path):
+    """Explicit internal read allowlist; never dispatch writes or arbitrary URLs.
+    Hosted calls reach this only through the bearer-authenticated MCP transport.
+    """
+    readers = {
+        "/api/records": list_records,
+        "/api/assessment": assessment,
+        "/api/charts": list_charts,
+        "/api/profiles": measurement_profiles,
+        "/api/diagnostics": diagnostic_intelligence,
+        "/api/integrations/openvag": openvag_status,
+    }
+    if path in readers:
+        return readers[path]()
+    for prefix, reader in (("/api/fault/", lookup), ("/api/components/", component),
+                           ("/api/charts/", chart_detail)):
+        if path.startswith(prefix):
+            identifier = path[len(prefix):]
+            if "/" in identifier or not identifier:
+                break
+            return reader(int(identifier) if prefix == "/api/charts/" else identifier)
+    raise ValueError("Unsupported read operation")
 
 # Streamable HTTP MCP uses a separate bearer token; legacy stdio remains supported.
 app.mount("/mcp", mcp_http)
