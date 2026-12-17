@@ -66,3 +66,51 @@ def test_obdeleven_chart(client):
 def test_chart_bad_timestamps(client):
     p={"date":"2026-01-01","title":"Bad chart","csv":"time;RPM\n500;800\n0;800"}
     assert client.post("/api/charts",json=p,auth=auth).status_code==422
+
+@pytest.fixture
+def reference_db(client,monkeypatch,tmp_path):
+    import sqlite3
+    path=tmp_path/"synthetic-reference.db"
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+        CREATE TABLE dtc_codes(id INTEGER,code TEXT,title TEXT);
+        CREATE TABLE dtc_variants(id INTEGER,dtc_code_id INTEGER,subtitle TEXT,symptoms TEXT,causes TEXT,solutions TEXT,special_notes TEXT);
+        CREATE TABLE components(id INTEGER,identifier TEXT,description TEXT);
+        CREATE TABLE dtc_components(dtc_code_id INTEGER,component_id INTEGER);
+        CREATE TABLE related_codes(dtc_code_id INTEGER,related_code TEXT);
+        INSERT INTO dtc_codes VALUES(1,'16684/P0300/000768','Synthetic fixture');
+        INSERT INTO dtc_codes VALUES(2,'P0301','Other synthetic fixture');
+        INSERT INTO dtc_variants VALUES(1,1,'Fixture','Fixture','Fixture','Fixture',NULL);
+        INSERT INTO components VALUES(1,'G99','Synthetic component');
+        INSERT INTO dtc_components VALUES(1,1);
+        INSERT INTO related_codes VALUES(1,'P0301');
+        """)
+    monkeypatch.setenv("OPENVAG_DB_PATH",str(path))
+    monkeypatch.setenv("OPENVAG_DATASET_REVISION","synthetic-test-only")
+    return client
+
+def test_openvag_not_configured(client,monkeypatch):
+    monkeypatch.delenv("OPENVAG_DB_PATH",raising=False)
+    assert client.get("/api/integrations/openvag",auth=auth).json()["status"]=="not configured"
+    assert client.get("/api/fault/P2002",auth=auth).json()["local"]
+    assert client.get("/api/components/G450",auth=auth).json()["status"]=="not configured"
+
+def test_openvag_reference(reference_db):
+    c=reference_db
+    s=c.get("/api/integrations/openvag",auth=auth).json()
+    assert s["status"]=="available" and s["counts"]["dtc_codes"]==2
+    d=c.get("/api/fault/P0300",auth=auth).json()
+    assert d["upstream_status"]=="available"
+    assert d["upstream"]["matches"][0]["related_codes"]==["P0301"]
+    assert c.get("/api/fault/P2002",auth=auth).json()["upstream_status"]=="not found"
+    assert c.get("/api/components/g99",auth=auth).json()["data"]["codes"][0]["code"]=="16684/P0300/000768"
+    assert c.get("/api/components/not-valid",auth=auth).status_code==422
+    assert c.get("/api/integrations/openvag").status_code==401
+
+def test_openvag_missing_database(client,monkeypatch,tmp_path):
+    monkeypatch.setenv("OPENVAG_DB_PATH",str(tmp_path/"nonexistent.db"))
+    assert client.get("/api/fault/P2002",auth=auth).json()["upstream_status"]=="unavailable"
+    assert not (tmp_path/"nonexistent.db").exists()
+
+def test_new_health_route(client):
+    assert client.get("/api/health").status_code==200
