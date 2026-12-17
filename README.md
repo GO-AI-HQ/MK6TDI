@@ -38,3 +38,6 @@ Import original semicolon-delimited chart CSVs up to 50 KB via the dashboard. Or
 
 ## v0.4 OpenVAG reference integration
 Authenticated provider status, alias-aware local SQLite fault and component lookup, optional trusted HTTP API, and two read-only MCP tools. See [integration notes](docs/openvag-integration.md). An authorized database snapshot or reachable API is still required; no upstream corpus is bundled. Health endpoint: `/api/health`.
+
+### CJAA / DQ250 measurement profiles
+Chart analysis now includes candidate profile, exact channel matches, expected unit provenance, missing/unmapped data and descriptive boost/EGR paired deviations. GET /api/profiles and a read-only MCP tool expose profile definitions. See docs/measurement-profiles.md.

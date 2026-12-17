@@ -12,6 +12,7 @@ from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
 from mechanic import openvag
+from mechanic.profiles import PROFILES
 from pydantic import BaseModel, Field
 from datetime import date
 
@@ -144,3 +145,7 @@ def chart_detail(chart_id:int):
     if not record:
         raise HTTPException(404,"Chart not found")
     return {"record":{k:v for k,v in record.items() if k!="notes"},"summary":parse_chart(record["notes"])}
+
+@app.get("/api/profiles", dependencies=[Depends(read_access)])
+def measurement_profiles():
+    return PROFILES

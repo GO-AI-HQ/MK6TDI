@@ -68,5 +68,10 @@ def lookup_vag_component(identifier: str) -> dict:
         raise ValueError("Invalid component identifier")
     return get("/api/components/" + identifier)
 
+@mcp.tool()
+def get_measurement_profiles() -> dict:
+    """Return source-attributed CJAA and DQ250 measurement profiles, with applicability and unit caveats."""
+    return get("/api/profiles")
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
