@@ -133,3 +133,34 @@ def test_dq250_profile(client):
     assert p["channels"][-1]["numeric_samples"]==0
     assert client.get("/api/profiles").status_code==401
     assert client.get("/api/profiles",auth=auth).json()["dq250"]["controller_target"] is None
+
+def test_correlated_diagnostics(client):
+    csv="time;DPF Temperatures: Engine speed (G28);Diesel particle filter: Particle filter differential pressure;Charge pressure control: Boost pressure (actual);Charge pressure control: Boost pressure (specified)\n0;800;3;990;1000\n500;900;5;;1000\n1000;1000;7;1020;1000\n"
+    chart=client.post("/api/charts",json={"date":"2026-01-01","title":"Synthetic chart","csv":csv,"condition":"Synthetic low load"},auth=auth)
+    assert chart.status_code==201
+    for code,confidence in [("P2002","provisional"),("P0401","confirmed"),("01314","confirmed"),("P068A","invalid")]:
+        r=client.post("/api/records",json={"kind":"fault","date":"2026-01-01","title":"Synthetic fault","code":code,"confidence":confidence},auth=auth)
+        assert r.status_code==201
+    assert client.get("/api/diagnostics").status_code==401
+    result=client.get("/api/diagnostics",auth=auth).json()
+    assert result["chart_count"]==1 and result["numeric_recording_samples"]==3
+    assert len(result["components"])==6
+    groups={g["component"]:g for g in result["components"]}
+    dpf=groups["DPF / EGR"]
+    assert any(e.get("code")=="P2002" and e["confidence"]=="provisional" for e in dpf["evidence"])
+    assert any(e.get("parameter")=="dpf_pressure" and e["max"]==7 for e in dpf["evidence"])
+    assert groups["ABS / electrical communication"]["priority"]=="P0"
+    assert not any(e.get("code")=="P068A" for e in groups["ABS / electrical communication"]["evidence"])
+    assert groups["DSG transmission"]["status"]=="dynamic recording unavailable"
+    boost=groups["Boost / torque delivery"]["evidence"]
+    assert any(e.get("type")=="paired comparison" and e["paired_samples"]==2 and e["mean_absolute_error"]==15 for e in boost)
+    assert "roadworthiness" in result["disclaimer"]
+
+def test_correlated_empty_and_read_only(client,monkeypatch):
+    token="synthetic-test-token-"*3
+    monkeypatch.setenv("MECHANIC_READ_TOKEN",token)
+    h={"X-Mechanic-Read-Token":token}
+    r=client.get("/api/diagnostics",headers=h)
+    assert r.status_code==200 and r.json()["chart_count"]==0
+    assert all(not c["evidence"] for c in r.json()["components"])
+    assert client.post("/api/records",headers=h,json={"kind":"scan","date":"2026-01-01","title":"Not allowed","notes":"test"}).status_code==401
