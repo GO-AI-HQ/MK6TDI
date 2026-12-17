@@ -13,6 +13,7 @@ from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
 from mechanic import openvag
 from mechanic.profiles import PROFILES
+from mechanic.diagnostics import correlate
 from pydantic import BaseModel, Field
 from datetime import date
 
@@ -149,3 +150,7 @@ def chart_detail(chart_id:int):
 @app.get("/api/profiles", dependencies=[Depends(read_access)])
 def measurement_profiles():
     return PROFILES
+
+@app.get("/api/diagnostics", dependencies=[Depends(read_access)])
+def diagnostic_intelligence():
+    return correlate(records())
