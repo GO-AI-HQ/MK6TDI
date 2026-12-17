@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    kind: Literal["scan", "telemetry", "maintenance", "quote", "fault"]
+    kind: Literal["scan", "telemetry", "maintenance", "quote", "fault", "chart"]
     date: date
     mileage: int | None = Field(default=None, ge=0, le=2000000)
     title: str = Field(min_length=1, max_length=160)
