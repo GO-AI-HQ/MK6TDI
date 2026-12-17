@@ -114,3 +114,22 @@ def test_openvag_missing_database(client,monkeypatch,tmp_path):
 
 def test_new_health_route(client):
     assert client.get("/api/health").status_code==200
+
+def test_cjaa_profile(client):
+    csv="time;DPF Temperatures: Engine speed (G28);Diesel particle filter: Particle filter oil ash volume;Charge pressure control: Boost pressure (actual);Charge pressure control: Boost pressure (specified);Unknown channel\\n0;800;160;990;1000;\\n500;900;160;1020;1000;\\n".replace("\\n","\n")
+    r=client.post("/api/charts",json={"date":"2026-01-01","title":"Synthetic","csv":csv},auth=auth)
+    assert r.status_code==201
+    p=r.json()["summary"]["profile"]
+    assert p["profile_candidate"]=="cjaa" and p["mapped_channels"]==4
+    assert p["paired_comparisons"]["boost"]["mean_absolute_error"]==15
+    assert p["channels"][-1]["mapping"] is None
+
+def test_dq250_profile(client):
+    csv="time;Group 008: Transmission input speed (G182);Group 008: Drive shaft 1 speed (G501);Current gear\\n0;800;0;P\\n500;810;0;P\\n".replace("\\n","\n")
+    r=client.post("/api/charts",json={"date":"2026-01-01","title":"Synthetic","csv":csv},auth=auth)
+    p=r.json()["summary"]["profile"]
+    assert p["profile_candidate"]=="dq250" and p["mapped_channels"]==3
+    assert p["channels"][-1]["mapping"]["kind"]=="status"
+    assert p["channels"][-1]["numeric_samples"]==0
+    assert client.get("/api/profiles").status_code==401
+    assert client.get("/api/profiles",auth=auth).json()["dq250"]["controller_target"] is None

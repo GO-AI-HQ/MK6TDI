@@ -4,6 +4,7 @@ import hashlib
 import io
 import math
 from statistics import mean
+from mechanic.profiles import interpret
 
 def parse_chart(raw: str) -> dict:
     if len(raw.encode("utf-8")) > 50000:
@@ -57,7 +58,10 @@ def parse_chart(raw: str) -> dict:
             if diffs:
                 pairs[title]={"paired_samples":len(diffs),"mean_actual_minus_requested":mean(diffs),"mean_absolute_error":mean(abs(d) for d in diffs)}
     duration=times[-1]-times[0]
-    return {"sha256":hashlib.sha256(raw.encode()).hexdigest(),"samples":len(rows),"duration_ms":duration,
+    result = {"sha256":hashlib.sha256(raw.encode()).hexdigest(),"samples":len(rows),"duration_ms":duration,
             "sample_hz":(len(rows)-1)*1000/duration if duration else None,"channels":stats,"paired_metrics":pairs,
             "warnings":["Time interpreted as milliseconds for OBDeleven chart exports.","Channel units are not supplied in this CSV; verify separately.","Statistics alone do not establish component health or roadworthiness."],
             "timestamps_ms":times,"series":rows,"channel_order":channels}
+
+    result['profile'] = interpret(result)
+    return result

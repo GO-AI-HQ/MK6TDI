@@ -23,7 +23,9 @@ refresh().catch(err=>{$("message").textContent=err.message});
 function renderChart(x){
  const s=x.summary;
  const host=$("chartsummary");host.replaceChildren(node("h3",s.samples+" samples / "+(s.duration_ms/1000).toFixed(2)+" sec"));
- for(const [name,v] of Object.entries(s.channels)){const e=node("div","","row");e.append(node("strong",name),node("p",v.numeric_samples?"Min "+v.min+" · Mean "+v.mean.toFixed(3)+" · Max "+v.max+" · Missing "+v.missing_or_nonnumeric:"No numeric samples","muted"));host.append(e)}
+ if(s.profile){const p=s.profile;host.append(node("p","Profile candidate: "+(p.profile_candidate||"Unknown")+" · "+p.mapped_channels+" mapped channels","muted"));for(const w of p.warnings)host.append(node("p",w,"muted"))}
+ for(const [name,v] of Object.entries(s.channels)){const e=node("div","","row");e.append(node("strong",name),node("p",v.numeric_samples?"Min "+v.min+" · Mean "+v.mean.toFixed(3)+" · Max "+v.max+" · Missing "+v.missing_or_nonnumeric:"No numeric samples","muted"));if(s.profile){const m=s.profile.channels.find(x=>x.raw_label===name)?.mapping;if(m)e.append(node("p",m.system+" · "+(m.expected_unit||"unit unknown")+" ("+m.unit_status+")"+(m.component?" · "+m.component:""),"muted"))}host.append(e)}
+ if(s.profile)for(const [name,v] of Object.entries(s.profile.paired_comparisons))host.append(node("p",name+": mean absolute difference "+v.mean_absolute_error.toFixed(3)+" · "+v.paired_samples+" paired samples","muted"));
  for(const warning of s.warnings)host.append(node("p",warning,"muted"));
 }
 async function chartList(){const items=await api("/api/charts");$("chartlist").replaceChildren(...items.map(r=>{const b=node("button",r.date+" · "+r.title);b.type="button";b.addEventListener("click",async()=>{try{renderChart(await api("/api/charts/"+r.id))}catch(e){$("chartmessage").textContent=e.message}});return b}))}
