@@ -218,3 +218,32 @@ def test_remote_mcp_auth_and_tools(monkeypatch,tmp_path):
             mcp_local_read("/api/records/delete")
         assert len(c.get("/api/records",auth=auth).json())==2
         assert c.post("/api/records",headers={"X-Mechanic-Read-Token":token},json={"kind":"scan","date":"2026-01-01","title":"not permitted","notes":"test"}).status_code==401
+
+def test_repository_registry(client,monkeypatch):
+    monkeypatch.delenv("OPENVAG_DB_PATH",raising=False)
+    assert client.get("/api/integrations").status_code==401
+    result=client.get("/api/integrations",auth=auth).json()
+    assert len(result["repositories"])==10
+    assert len({r["name"] for r in result["repositories"]})==10
+    assert all(len(r["revision"])==40 and not r["upstream_code_executed"] for r in result["repositories"])
+    assert result["openvag"]["status"]=="not configured"
+
+def test_plaintext_label_preview(client,monkeypatch):
+    data={"controller":"SYNTHETIC 001","source":"Synthetic test fixture","text":'; comment\n003,1,"Example, RPM",rpm\n003,2,Example pressure\n003,2,Conflicting label\nREDIRECT,other.lbl\n256,1,Invalid group\n003,0,Group title\n'}
+    assert client.post("/api/labels/preview",json=data).status_code==401
+    assert client.post("/api/labels/preview",json=data,auth=auth,headers={"sec-fetch-site":"cross-site"}).status_code==403
+    result=client.post("/api/labels/preview",json=data,auth=auth)
+    assert result.status_code==200
+    parsed=result.json()
+    assert [x["block"] for x in parsed["fields"]]==["003.1"]
+    assert parsed["fields"][0]["label"]=="Example, RPM"
+    assert parsed["fields"][0]["confidence"]=="unverified"
+    assert parsed["conflicts"]==["003.2"]
+    assert len(parsed["unsupported_lines"])==3
+    assert len(parsed["sha256"])==64
+    assert client.get("/api/records",auth=auth).json()==[]
+    token="synthetic-test-token-"*3
+    monkeypatch.setenv("MECHANIC_READ_TOKEN",token)
+    assert client.get("/api/integrations",headers={"X-Mechanic-Read-Token":token}).status_code==200
+    assert client.post("/api/labels/preview",json=data,headers={"X-Mechanic-Read-Token":token}).status_code==401
+    assert client.post("/api/labels/preview",json={**data,"text":"\x00binary"},auth=auth).status_code==422
