@@ -3,11 +3,12 @@ import json
 import secrets
 import sqlite3
 from pathlib import Path
-from contextlib import closing
+from contextlib import closing, asynccontextmanager
 import httpx
 from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from mechanic.mcp_server import mcp
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
@@ -17,7 +18,14 @@ from mechanic.diagnostics import correlate
 from pydantic import BaseModel, Field
 from datetime import date
 
-app = FastAPI(title="MECHANIC", docs_url=None, redoc_url=None, openapi_url=None)
+mcp_http = mcp.streamable_http_app()
+
+@asynccontextmanager
+async def lifespan(app):
+    async with mcp.session_manager.run():
+        yield
+
+app = FastAPI(title="MECHANIC", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 security = HTTPBasic(auto_error=False)
 STATIC = Path(__file__).resolve().parent.parent / "web"
 
@@ -47,6 +55,15 @@ def healthz():
 
 @app.middleware("http")
 async def headers(request, call_next):
+    if request.url.path == "/mcp" or request.url.path.startswith("/mcp/"):
+        token = os.getenv("MECHANIC_READ_TOKEN", "")
+        authorization = request.headers.get("authorization", "")
+        provided = authorization[7:] if authorization.startswith("Bearer ") else ""
+        # Do not accept browser-origin requests or dashboard Basic credentials here.
+        if request.headers.get("origin"):
+            return JSONResponse({"detail":"Browser origin not allowed"}, status_code=403, headers={"Cache-Control":"no-store"})
+        if len(token) < 32 or not provided or not secrets.compare_digest(token.encode(), provided.encode()):
+            return JSONResponse({"detail":"Unauthorized"},status_code=401,headers={"WWW-Authenticate":"Bearer","Cache-Control":"no-store"})
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -154,3 +171,6 @@ def measurement_profiles():
 @app.get("/api/diagnostics", dependencies=[Depends(read_access)])
 def diagnostic_intelligence():
     return correlate(records())
+
+# Streamable HTTP MCP uses a separate bearer token; legacy stdio remains supported.
+app.mount("/mcp", mcp_http)
