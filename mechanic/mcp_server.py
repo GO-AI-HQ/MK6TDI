@@ -73,5 +73,10 @@ def get_measurement_profiles() -> dict:
     """Return source-attributed CJAA and DQ250 measurement profiles, with applicability and unit caveats."""
     return get("/api/profiles")
 
+@mcp.tool()
+def get_correlated_diagnostics() -> dict:
+    """Return evidence-linked diagnostic triage, with source record IDs and limitations."""
+    return get("/api/diagnostics")
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")

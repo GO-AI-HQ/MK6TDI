@@ -6,14 +6,14 @@ async function api(path,options){const r=await fetch(path,options);if(!r.ok)thro
 function draw(){
  const miles=all.filter(x=>x.mileage!==null).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
  $("odometer").textContent=miles.length?miles[0].mileage.toLocaleString()+" mi":"—";
- const metrics=[["Stored scans",all.filter(x=>x.kind==="scan").length],["Fault records",all.filter(x=>x.kind==="fault").length],["Measurements",all.filter(x=>x.kind==="telemetry").length],["Recorded service costs","$"+all.filter(x=>x.kind==="maintenance").reduce((a,b)=>a+(b.cost||0),0).toFixed(2)]];
+ const metrics=[["Stored scans",all.filter(x=>x.kind==="scan").length],["Fault records",all.filter(x=>x.kind==="fault").length],["Recordings",all.filter(x=>x.kind==="chart").length],["Manual measurements",all.filter(x=>x.kind==="telemetry").length],["Recorded service costs","$"+all.filter(x=>x.kind==="maintenance").reduce((a,b)=>a+(b.cost||0),0).toFixed(2)]];
  $("metrics").replaceChildren(...metrics.map(([k,v])=>{const e=node("div","","metric");e.append(node("span",k,"eyebrow"),node("strong",v));return e}));
- $("ledger").replaceChildren(...(all.length?all.map(r=>{const e=node("article","","row");e.append(node("div",r.kind+" / "+r.confidence,"tag"),node("strong",r.title),node("p",r.date+(r.mileage!==null?" · "+r.mileage.toLocaleString()+" mi":"")+(r.code?" · "+r.code:"")+(r.value!==null?" · "+r.value+" "+(r.unit||""):"")+(r.cost!==null?" · $"+r.cost.toFixed(2):""),"muted"),node("p",r.condition,"muted"),node("div",r.notes,"note"));return e}):[node("p","No records entered yet.","muted")]));
+ $("ledger").replaceChildren(...(all.length?all.map(r=>{const e=node("article","","row");e.append(node("div",r.kind+" / "+r.confidence,"tag"),node("strong",r.title),node("p",r.date+(r.mileage!==null?" · "+r.mileage.toLocaleString()+" mi":"")+(r.code?" · "+r.code:"")+(r.value!==null?" · "+r.value+" "+(r.unit||""):"")+(r.cost!==null?" · $"+r.cost.toFixed(2):""),"muted"),node("p",r.condition,"muted"),node("div",r.kind==="chart"?"Original CSV preserved. Open the saved chart above.":r.notes,"note"));return e}):[node("p","No records entered yet.","muted")]));
  const groups=new Map();for(const r of all.filter(x=>x.kind==="telemetry"&&x.confidence==="confirmed")){const k=JSON.stringify([r.title,r.unit,r.condition]);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
  $("trends").replaceChildren();for(const [k,rs] of groups){const [title,unit,condition]=JSON.parse(k);rs.sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id);const e=node("div","","row");e.append(node("strong",title+" ("+unit+")"),node("p",condition,"muted"),node("p",rs.map(r=>r.date+": "+r.value).join(" → "),"note"));if(rs.length>1){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),line=document.createElementNS(ns,"polyline"),min=Math.min(...rs.map(r=>r.value)),max=Math.max(...rs.map(r=>r.value));s.setAttribute("viewBox","0 0 600 110");s.setAttribute("aria-label","Measurement trend");line.setAttribute("points",rs.map((r,i)=>(10+i*580/(rs.length-1))+","+(100-(r.value-min)*90/(max-min||1))).join(" "));line.setAttribute("fill","none");line.setAttribute("stroke","#90d6dc");line.setAttribute("stroke-width","3");s.append(line);e.append(s)}$("trends").append(e)}if(!groups.size)$("trends").append(node("p","No confirmed measurements yet.","muted"))
 }
-async function refresh(){all=await api("/api/records");draw();const a=await api("/api/assessment");$("assessment").replaceChildren(...(a.length?a.map(x=>{const e=node("div","","row");e.append(node("div",x.priority,"tag"),node("p",x.text));return e}):[node("p","No rule-based findings yet. This does not mean the vehicle is fault-free.","muted")]))}
-$("record").elements.date.value=new Date().toLocaleDateString("en-CA");
+async function refresh(){all=await api("/api/records");draw();await renderDiagnostics();const a=await api("/api/assessment");$("assessment").replaceChildren(...(a.length?a.map(x=>{const e=node("div","","row");e.append(node("div",x.priority,"tag"),node("p",x.text));return e}):[node("p","No rule-based findings yet. This does not mean the vehicle is fault-free.","muted")]))}
+$("record").elements.date.value=localDate();
 $("record").addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget,d=Object.fromEntries(new FormData(form));for(const k of ["mileage","value","cost"])d[k]=d[k]===""?null:Number(d[k]);for(const k of ["code","unit"])if(!d[k])d[k]=null;try{await api("/api/records",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});$("message").textContent="Record saved.";await refresh()}catch(err){$("message").textContent=err.message}});
 $("scanfile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;if(f.size>50000){$("message").textContent="File exceeds 50 KB; split the scan into sections.";return}$("record").elements.notes.value=await f.text();$("kind").value="scan"});
 $("lookup").addEventListener("submit",async e=>{e.preventDefault();const code=new FormData(e.currentTarget).get("code").trim();try{const x=await api("/api/fault/"+encodeURIComponent(code));$("fault").replaceChildren(node("h3",x.code));if(x.local){$("fault").append(node("p",x.local.title));for(const check of x.local.checks)$("fault").append(node("p","• "+check));const a=node("a","Reference");a.href=x.local.source;a.target="_blank";a.rel="noopener noreferrer";$("fault").append(a)}else $("fault").append(node("p","No local entry."));$("fault").append(node("p","OpenVAG: "+x.upstream_status,"muted"));if(x.upstream)$("fault").append(node("pre",JSON.stringify(x.upstream,null,2)))}catch(err){$("fault").replaceChildren(node("p",err.message))}});
@@ -22,6 +22,7 @@ refresh().catch(err=>{$("message").textContent=err.message});
 
 function renderChart(x){
  const s=x.summary;
+ renderPlot(s);
  const host=$("chartsummary");host.replaceChildren(node("h3",s.samples+" samples / "+(s.duration_ms/1000).toFixed(2)+" sec"));
  if(s.profile){const p=s.profile;host.append(node("p","Profile candidate: "+(p.profile_candidate||"Unknown")+" · "+p.mapped_channels+" mapped channels","muted"));for(const w of p.warnings)host.append(node("p",w,"muted"))}
  for(const [name,v] of Object.entries(s.channels)){const e=node("div","","row");e.append(node("strong",name),node("p",v.numeric_samples?"Min "+v.min+" · Mean "+v.mean.toFixed(3)+" · Max "+v.max+" · Missing "+v.missing_or_nonnumeric:"No numeric samples","muted"));if(s.profile){const m=s.profile.channels.find(x=>x.raw_label===name)?.mapping;if(m)e.append(node("p",m.system+" · "+(m.expected_unit||"unit unknown")+" ("+m.unit_status+")"+(m.component?" · "+m.component:""),"muted"))}host.append(e)}
@@ -29,10 +30,83 @@ function renderChart(x){
  for(const warning of s.warnings)host.append(node("p",warning,"muted"));
 }
 async function chartList(){const items=await api("/api/charts");$("chartlist").replaceChildren(...items.map(r=>{const b=node("button",r.date+" · "+r.title);b.type="button";b.addEventListener("click",async()=>{try{renderChart(await api("/api/charts/"+r.id))}catch(e){$("chartmessage").textContent=e.message}});return b}))}
-$("chartimport").elements.date.value=new Date().toISOString().slice(0,10);
+$("chartimport").elements.date.value=localDate();
 $("chartimport").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget.elements;try{if(f.file.files[0].size>50000)throw Error("Chart exceeds 50 KB");const x=await api("/api/charts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({date:f.date.value,title:f.title.value,condition:f.condition.value,csv:await f.file.files[0].text()})});renderChart(x);$("chartmessage").textContent=x.duplicate?"Already imported.":"Imported.";await chartList();await refresh()}catch(err){$("chartmessage").textContent=err.message}});
 chartList().catch(e=>{$("chartmessage").textContent=e.message});
 
 async function showOpenVAG(){try{const s=await api("/api/integrations/openvag");const e=$("openvagstatus");e.replaceChildren(node("p","OpenVAG: "+s.status+(s.mode?" · "+s.mode:"")));if(s.counts)e.append(node("pre",JSON.stringify(s.counts,null,2)));if(s.status!=="available")e.append(node("p","Reference corpus not available. Local fault notes remain accessible; unavailable is not the same as no fault.","muted"));}catch(err){$("openvagstatus").textContent=err.message}}
 $("componentlookup").addEventListener("submit",async e=>{e.preventDefault();const id=new FormData(e.currentTarget).get("identifier").trim();const host=$("componentresult");try{const x=await api("/api/components/"+encodeURIComponent(id));host.replaceChildren(node("p",x.status),node("p",x.caution,"muted"));if(x.data)host.append(node("pre",JSON.stringify(x.data,null,2)))}catch(err){host.textContent=err.message}});
 showOpenVAG();
+
+function localDate(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
+const formatNumber=v=>v===null||v===undefined?"—":Number(v).toLocaleString(undefined,{maximumFractionDigits:3});
+async function renderDiagnostics(){
+ const host=$("diagnostics");
+ try{
+  const d=await api("/api/diagnostics");
+  host.replaceChildren(node("p",d.disclaimer,"muted"),node("p",d.chart_count+" saved recordings · "+d.numeric_recording_samples+" parsed samples","muted"));
+  if(d.invalid_chart_ids.length)host.append(node("p","Unreadable chart records: "+d.invalid_chart_ids.join(", "),"tag"));
+  for(const c of d.components){
+   const e=node("article","","row");e.append(node("div",c.priority+" · "+c.status,"tag"),node("h3",c.component),node("p",c.assessment));
+   if(c.evidence.length){
+    const details=node("details","");details.append(node("summary","Evidence ("+c.evidence.length+")"));
+    for(const v of c.evidence){
+     const label=v.parameter||v.code||v.title;
+     let desc=v.type+" · "+v.date+" · "+v.confidence+" · record "+v.record_id;
+     if(v.type==="chart channel")desc+=" · min "+formatNumber(v.min)+" / mean "+formatNumber(v.mean)+" / max "+formatNumber(v.max)+" "+(v.unit||"(raw units)")+" · "+v.unit_status+" · "+v.numeric_samples+"/"+v.samples+" numeric samples"+(v.condition?" · "+v.condition:"");
+     if(v.type==="paired comparison")desc+=" · mean absolute error "+formatNumber(v.mean_absolute_error)+" · "+v.paired_samples+" paired samples";
+     if(v.type==="reported quote")desc+=" · quoted $"+formatNumber(v.cost);
+     details.append(node("strong",label),node("p",desc,"muted"));
+    }
+    e.append(details);
+   }else e.append(node("p","No matching stored evidence.","muted"));
+   const ul=node("ul","");for(const check of c.next_checks)ul.append(node("li",check));e.append(ul);
+   for(const ref of c.references){const a=node("a","Reference ↗");a.href=ref;a.target="_blank";a.rel="noopener noreferrer";e.append(a,document.createTextNode(" "))}
+   host.append(e);
+  }
+ }catch(e){host.textContent="Assessment unavailable: "+e.message}
+}
+function renderPlot(s){
+ const host=$("chartplot");host.replaceChildren(node("h3","Interactive telemetry explorer"));
+ const channels=s.channel_order.filter(n=>s.channels[n].numeric_samples>0);
+ if(!channels.length){host.append(node("p","No numeric channels to plot.","muted"));return}
+ const select=node("select","");select.setAttribute("aria-label","Primary measurement");
+ const compare=node("select","");compare.setAttribute("aria-label","Comparison measurement");
+ function option(select,value,label){const o=node("option",label);o.value=value;select.append(o)}
+ const unit=n=>s.profile?.channels.find(x=>x.raw_label===n)?.mapping?.expected_unit||null;
+ const desc=n=>s.profile?.channels.find(x=>x.raw_label===n)?.mapping?.id||n;
+ for(const n of channels)option(select,n,desc(n));
+ option(compare,"","No comparison");for(const n of channels)option(compare,n,desc(n));
+ const boostA=channels.find(n=>desc(n)==="boost_actual"),boostB=channels.find(n=>desc(n)==="boost_requested");
+ if(boostA&&boostB){select.value=boostA;compare.value=boostB}
+ const controls=node("div","","pair");const l1=node("label","Primary channel"),l2=node("label","Comparison channel");l1.append(select);l2.append(compare);controls.append(l1,l2);host.append(controls);
+ const chart=node("div","","plot-area"),readout=node("p","","muted");host.append(chart);
+ const slider=node("input","");slider.type="range";slider.min="0";slider.max=String(s.samples-1);slider.value="0";slider.step="1";
+ const label=node("label","Sample cursor");label.append(slider);host.append(label,readout);
+ const ns="http://www.w3.org/2000/svg";
+ function el(tag,attrs={},text){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e}
+ function drawPlot(){
+  chart.replaceChildren();
+  const chosen=[select.value,...(compare.value&&compare.value!==select.value?[compare.value]:[])];
+  const together=chosen.length===2&&unit(chosen[0])&&unit(chosen[0])===unit(chosen[1]);
+  const groups=together?[chosen]:chosen.map(n=>[n]);
+  const t0=s.timestamps_ms[0],duration=Math.max(1,s.timestamps_ms.at(-1)-t0),x=t=>54+(t-t0)/duration*650;
+  for(const group of groups){
+   const indexes=group.map(n=>s.channel_order.indexOf(n));
+   const vals=s.series.flatMap(r=>indexes.map(i=>r[i])).filter(Number.isFinite);
+   let min=Math.min(...vals),max=Math.max(...vals);if(max===min){min-=1;max+=1}
+   const y=v=>165-(v-min)/(max-min)*135;
+   const svg=el("svg",{viewBox:"0 0 730 205",role:"img","aria-label":group.map(desc).join(" versus ")+" time series"});
+   for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,yy=y(v);svg.append(el("line",{x1:54,x2:704,y1:yy,y2:yy,stroke:"#344457"}),el("text",{x:49,y:yy+4,"text-anchor":"end",fill:"#a0adbf","font-size":10},formatNumber(v)))}
+   for(let i=0;i<=4;i++){const xx=54+650*i/4;svg.append(el("text",{x:xx,y:185,"text-anchor":"middle",fill:"#a0adbf","font-size":10},(duration*i/4000).toFixed(1)+"s"))}
+   for(let g=0;g<indexes.length;g++){const index=indexes[g],color=g?"#f4c987":"#90d6dc";let path="",started=false;for(let i=0;i<s.samples;i++){const v=s.series[i][index];if(!Number.isFinite(v)){started=false;continue}path+=(started?"L":"M")+x(s.timestamps_ms[i]).toFixed(2)+","+y(v).toFixed(2);started=true}svg.append(el("path",{d:path,fill:"none",stroke:color,"stroke-width":1.8,"stroke-linejoin":"round"}))}
+   const i=Number(slider.value),xx=x(s.timestamps_ms[i]);svg.append(el("line",{x1:xx,x2:xx,y1:27,y2:165,stroke:"#e5eaf1","stroke-dasharray":"4 3"}));
+   for(let g=0;g<indexes.length;g++){const v=s.series[i][indexes[g]];if(Number.isFinite(v))svg.append(el("circle",{cx:xx,cy:y(v),r:4,fill:g?"#f4c987":"#90d6dc"}))}
+   chart.append(node("p",group.map((n,i)=>(i===0?"Cyan: ":"Amber: ")+desc(n)+" ["+(unit(n)||"raw units")+"]").join(" · "),"muted"),svg);
+  }
+  const i=Number(slider.value);
+  readout.textContent="Sample "+(i+1)+" / "+s.samples+" · "+((s.timestamps_ms[i]-t0)/1000).toFixed(3)+" s · "+chosen.map(n=>desc(n)+": "+formatNumber(s.series[i][s.channel_order.indexOf(n)])+" "+(unit(n)||"")).join(" · ");
+ }
+ select.addEventListener("change",drawPlot);compare.addEventListener("change",drawPlot);slider.addEventListener("input",drawPlot);drawPlot();
+ host.append(node("p","Recorded samples only; missing values break lines. Expected units are not encoded in CSV. Different or unknown units use separate axes.","muted"));
+}
