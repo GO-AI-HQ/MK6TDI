@@ -12,7 +12,7 @@ from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
-from mechanic import openvag, repair, rockauto, procurement, vehicle
+from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance
 from mechanic.integrations import registry
 from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
@@ -94,13 +94,17 @@ def css():
 def catalog_js():
     return FileResponse(STATIC / "catalog.js", media_type="application/javascript")
 
+@app.get("/workbench.js", dependencies=[Depends(authenticate)])
+def workbench_js():
+    return FileResponse(STATIC / "workbench.js", media_type="application/javascript")
+
 @app.get("/api/records", dependencies=[Depends(read_access)])
 def list_records():
     return records()
 
 @app.post("/api/records", status_code=201, dependencies=[Depends(authenticate)])
 def add_record(record: Record, request: Request):
-    if record.kind in ("vehicle", "catalog", "fitment"):
+    if record.kind in ("vehicle", "catalog", "fitment", "costquote") or record.service_event is not None:
         raise HTTPException(422, "Use the dedicated vehicle or procurement endpoint")
     if request.headers.get('content-type', '').split(';')[0].lower() != 'application/json':
         raise HTTPException(415, 'JSON required')
@@ -269,9 +273,12 @@ def vehicle_identity():
 async def save_vehicle_profile(payload: vehicle.VehicleProfile, request: Request):
     owner_json(request)
     existing = procurement_context()[2]
+    if payload.goal_start_mileage is None:
+        payload.goal_start_mileage = existing.get("goal_start_mileage") if existing.get("goal_start_mileage") is not None else existing.get("current_mileage")
     if existing["profile_saved"] and all(existing[key] == value for key, value in payload.model_dump().items()):
         return existing
-    decoded = await vehicle.decode_identity(payload)
+    same_identity = all(existing.get(k) == getattr(payload, k) for k in ("vin", "year", "make", "model"))
+    decoded = existing["vin_decode"] if same_identity and existing["vin_decode"].get("status") == "basic identity matched" else await vehicle.decode_identity(payload)
     if decoded["status"] == "identity conflict; review needed":
         raise HTTPException(422, "VIN basic identity conflicts with the saved vehicle; check year, make, model and fuel type")
     save(Record(kind="vehicle", date=date.today(), title="Private vehicle profile",
@@ -283,13 +290,20 @@ async def save_vehicle_profile(payload: vehicle.VehicleProfile, request: Request
 def procurement_catalog(family: str = "dmf"):
     rows, diagnostic, profile = procurement_context()
     try:
-        return procurement.catalog(rows, profile, diagnostic, family)
+        return catalog_response(rows, profile, diagnostic, family)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
 
 
 class CatalogRefresh(BaseModel):
     family: str = Field(default="dmf", min_length=1, max_length=10)
+
+
+def catalog_response(rows, profile, diagnostic, family):
+    result = procurement.catalog(rows, profile, diagnostic, family)
+    result["cost_comparison"] = costing.compare(rows, profile, family)
+    result["care_plan"] = maintenance.roadmap(rows, profile, diagnostic)
+    return result
 
 
 @app.post("/api/procurement/refresh", dependencies=[Depends(authenticate)])
@@ -299,7 +313,7 @@ async def refresh_procurement(payload: CatalogRefresh, request: Request):
     if not profile["catalog_supported"]:
         raise HTTPException(422, "Resolve the vehicle engine/transmission profile before supplier requests")
     try:
-        current = procurement.catalog(rows, profile, diagnostic, payload.family)
+        current = catalog_response(rows, profile, diagnostic, payload.family)
         # A fresh snapshot is reusable; explicit UI refresh never silently fans out on every page load.
         if current["offers"] and any(o["live"] for o in current["offers"]):
             return {**current, "cache_used": True}
@@ -308,13 +322,15 @@ async def refresh_procurement(payload: CatalogRefresh, request: Request):
         raise HTTPException(422, str(exc))
     saved = save(Record(kind="catalog", date=date.today(), title="Supplier offers: " + payload.family,
                         notes=json.dumps(snapshot), confidence="confirmed"))
-    return {**procurement.catalog([saved, *rows], profile, diagnostic, payload.family), "cache_used": False}
+    return {**catalog_response([saved, *rows], profile, diagnostic, payload.family), "cache_used": False}
 
 
 class FitmentConfirmation(BaseModel):
     source_id: str = Field(min_length=1, max_length=60)
     reference: str = Field(min_length=5, max_length=500)
     confirmation_date: date
+    oe_reference: str = Field(default="", max_length=100)
+    supersession_reference: str = Field(default="", max_length=500)
 
 
 @app.post("/api/procurement/fitment", dependencies=[Depends(authenticate)])
@@ -326,11 +342,64 @@ def confirm_part_fitment(payload: FitmentConfirmation, request: Request):
     item = next((s for s in procurement.SOURCES if s["id"] == payload.source_id), None)
     if not item or payload.confirmation_date > date.today():
         raise HTTPException(422, "Choose a listed source and a valid confirmation date")
+    import re
+    oe = re.sub(r"[\s-]", "", payload.oe_reference.upper())
+    if oe and not re.fullmatch(r"[A-Z0-9]{5,30}", oe):
+        raise HTTPException(422, "Enter the exact OE part reference")
+    expected = procurement.FAMILIES[item["family"]]["oe"]
+    if oe and oe not in expected and len(payload.supersession_reference.strip()) < 5:
+        raise HTTPException(422, "A different OE reference requires a documented supersession/application confirmation")
     evidence = {"source_id": item["id"], "part_number": item["part_number"],
-                "vehicle_key": profile["vehicle_key"], "supplier": item["supplier"], "reference": payload.reference}
+                "vehicle_key": profile["vehicle_key"], "supplier": item["supplier"], "reference": payload.reference,
+                "oe_reference": oe, "supersession_reference": payload.supersession_reference}
     save(Record(kind="fitment", date=payload.confirmation_date, title="Supplier fitment confirmation",
                 notes=json.dumps(evidence), confidence="confirmed"))
-    return procurement.catalog(records(), profile, diagnostic, item["family"])
+    return catalog_response(records(), profile, diagnostic, item["family"])
+
+
+@app.post("/api/procurement/quotes", dependencies=[Depends(authenticate)], status_code=201)
+def save_complete_cost_quote(payload: costing.CostQuoteInput, request: Request):
+    owner_json(request)
+    rows, diagnostic, profile = procurement_context()
+    if not profile["profile_saved"] or not profile["vin"] or not profile["catalog_supported"]:
+        raise HTTPException(422, "Save the supported vehicle VIN before recording a parts quote")
+    source = next((s for s in procurement.SOURCES if s["id"] == payload.source_id), None)
+    if not source:
+        raise HTTPException(422, "Choose a reviewed supplier part")
+    result = procurement.catalog(rows, profile, diagnostic, source["family"])
+    offer = next(o for o in result["offers"] if o["source_id"] == payload.source_id)
+    frozen = costing.freeze(payload, offer, profile)
+    duplicate = next((r for r in rows if r.get("kind") == "costquote" and r.get("confidence") != "invalid" and r.get("cost_quote") == frozen.model_dump(mode="json")), None)
+    if not duplicate:
+        saved = save(Record(kind="costquote", date=payload.observed_on, title="Cost comparison: " + source["supplier"],
+                            confidence="confirmed", cost_quote=frozen))
+        rows = [saved, *rows]
+    return {**catalog_response(rows, profile, diagnostic, source["family"]), "duplicate": duplicate is not None}
+
+
+@app.get("/api/maintenance/roadmap", dependencies=[Depends(read_access)])
+def maintenance_roadmap():
+    rows, diagnostic, profile = procurement_context()
+    return maintenance.roadmap(rows, profile, diagnostic)
+
+
+@app.post("/api/maintenance/services", dependencies=[Depends(authenticate)], status_code=201)
+def record_completed_service(payload: maintenance.ServiceInput, request: Request):
+    owner_json(request)
+    rows, diagnostic, profile = procurement_context()
+    if not profile["profile_saved"] or not profile["vin"] or not profile["catalog_supported"]:
+        raise HTTPException(422, "Save the supported vehicle VIN before assigning service history")
+    if (payload.mileage is not None and profile["current_mileage"] is not None and profile["mileage_date"]
+            and payload.completed_on.isoformat() > profile["mileage_date"] and payload.mileage < profile["current_mileage"]):
+        raise HTTPException(422, "Service mileage is below an earlier recorded odometer; check the completion date and units")
+    event = maintenance.ServiceEvent(**payload.model_dump(), vehicle_key=profile["vehicle_key"])
+    duplicate = next((r for r in rows if r.get("kind") == "maintenance" and r.get("confidence") != "invalid" and r.get("service_event") == event.model_dump(mode="json")), None)
+    if not duplicate:
+        label = maintenance.SERVICES.get(payload.item, {"label": "DPF replacement"})["label"]
+        save(Record(kind="maintenance", date=payload.completed_on, mileage=payload.mileage, title=label,
+                    confidence="confirmed" if payload.evidence_quality == "documented" else "provisional",
+                    notes=payload.reference, service_event=event))
+    return {**maintenance_roadmap(), "duplicate": duplicate is not None}
 
 def mcp_local_read(path):
     """Explicit internal read allowlist; never dispatch writes or arbitrary URLs.
