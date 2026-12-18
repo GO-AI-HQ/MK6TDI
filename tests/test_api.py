@@ -233,7 +233,7 @@ def test_repository_registry(client,monkeypatch):
         evidence=row["simulator_validation"]
         assert evidence["revision"]==row["revision"]
         assert evidence["evidence_url"].startswith("https://github.com/GO-AI-HQ/MK6TDI/actions/runs/")
-        assert row["runtime"]=="not connected"
+        assert row["runtime"]=="not installed"
         assert not evidence["vehicle_access"] and not evidence["private_records_used"]
 
 def test_simulator_acceptance_does_not_cover_different_revision(monkeypatch):

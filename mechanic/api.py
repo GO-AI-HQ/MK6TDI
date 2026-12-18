@@ -12,13 +12,13 @@ from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
-from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance
+from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance, upstreams
 from mechanic.integrations import registry
 from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
 from mechanic.diagnostics import correlate
 from pydantic import BaseModel, Field
-from datetime import date
+from datetime import date, datetime, timezone
 
 mcp_http = mcp.streamable_http_app()
 
@@ -26,6 +26,7 @@ mcp_http = mcp.streamable_http_app()
 async def lifespan(app):
     set_local_reader(mcp_local_read)
     try:
+        await upstreams.validate()
         async with mcp.session_manager.run():
             yield
     finally:
@@ -186,13 +187,31 @@ def measurement_profiles():
 
 @app.get("/api/diagnostics", dependencies=[Depends(read_access)])
 def diagnostic_intelligence():
-    result=correlate(records())
+    rows=records()
+    result=correlate(rows)
     work=repair.plan(result)
     summary={"tasks":[{k:t[k] for k in ("priority","title","authorization")} for t in work["tasks"]],"catalog_applicability":work["catalog_applicability"],"caution":work["caution"]}
-    return {"repair_summary":summary,**result}
+    profile=vehicle.identity(rows,result)
+    # Additive extension of JARVIS's existing allowlisted diagnostics tool.
+    # Reading a brief never triggers supplier requests or simulator execution.
+    catalogs=[]
+    for family in procurement.FAMILIES:
+        data=procurement.catalog(rows,profile,result,family)
+        catalogs.append({k:data[k] for k in ("family","category","offers","recommendation","refreshed_at","quality_policy")})
+    brief={"schema_version":1,"vehicle":{k:profile[k] for k in ("year","make","model","engine_code","transmission","catalog_supported","current_mileage","mileage_date")},
+           "parts":catalogs,"complete_costs":{f:costing.compare(rows,profile,f) for f in procurement.FAMILIES},
+           "maintenance":maintenance.roadmap(rows,profile,result),"integrations":registry(),"rockauto":rockauto.status(rows),
+           "rules":"Stored vehicle evidence only. Check offer timestamps, unknown costs and supplier VIN fitment. Simulator acceptance is infrastructure status, never vehicle evidence. No purchase, repair or vehicle command is authorized by this brief."}
+    return {"repair_summary":summary,"decision_brief":brief,**result}
 
 @app.get("/api/integrations", dependencies=[Depends(read_access)])
 def repository_registry():
+    return registry()
+
+@app.post("/api/integrations/validate", dependencies=[Depends(authenticate)])
+async def validate_runtime_adapters(request: Request):
+    owner_json(request)
+    await upstreams.validate()
     return registry()
 
 class LabelPreview(BaseModel):
@@ -246,7 +265,11 @@ async def rockauto_lookup(payload: RockAutoLookup, request: Request):
     if request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(403,"Cross-site requests forbidden")
     try:
-        return await rockauto.lookup(payload.part_number)
+        result = await rockauto.lookup(payload.part_number)
+        if result["status"] != "disabled":
+            save(Record(kind="catalog",date=date.today(),title="RockAuto connectivity receipt",confidence="confirmed",
+                        notes=json.dumps({"provider":"RockAuto","endpoint_key":rockauto.endpoint_key(),"checked_at":datetime.now(timezone.utc).isoformat(),"result":result})))
+        return result
     except ValueError as exc:
         raise HTTPException(422,str(exc))
 

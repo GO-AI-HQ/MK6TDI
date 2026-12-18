@@ -86,7 +86,7 @@ async def get_measurement_profiles() -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True))
 async def get_correlated_diagnostics() -> dict:
-    """Return evidence-linked diagnostic triage, with source record IDs and limitations."""
+    """Read vehicle diagnostic triage, cached supplier offers/images, complete-cost comparisons, maintenance roadmap and actual integration status. Historical and simulated observations never establish current vehicle condition. Check timestamps, missing costs and VIN-fitment evidence. No supplier refresh, vehicle control or record writes."""
     return await anyio.to_thread.run_sync(get, "/api/diagnostics")
 
 if __name__ == "__main__":
