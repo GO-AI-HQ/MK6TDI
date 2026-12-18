@@ -155,6 +155,9 @@ def test_owner_only_refresh_and_private_profile_flow(client, monkeypatch):
     assert client.put("/api/vehicle", auth=AUTH, json=profile, headers={"sec-fetch-site": "cross-site"}).status_code == 403
     response = client.put("/api/vehicle", auth=AUTH, json=profile)
     assert response.status_code == 200 and response.json()["vin"] == VIN
+    count_before = len(client.get("/api/records", auth=AUTH).json())
+    assert client.put("/api/vehicle", auth=AUTH, json=profile).status_code == 200
+    assert len(client.get("/api/records", auth=AUTH).json()) == count_before
     assert client.post("/api/procurement/refresh", json={"family": "dmf"}).status_code == 401
     result = client.post("/api/procurement/refresh", auth=AUTH, json={"family": "dmf"})
     assert result.status_code == 200 and len(result.json()["offers"]) == 5

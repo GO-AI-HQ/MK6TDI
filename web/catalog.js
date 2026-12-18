@@ -33,14 +33,14 @@ function offerDetails(o,vehicle){
 function offerCard(o,choice,vehicle){
  const e=node("article","","offer-card"+(o.source_id===choice?" recommended":""));e.dataset.sourceId=o.source_id;
  if(o.source_id===choice)e.append(node("span","VALUE PICK TO VERIFY","value-label"));
- if(o.image_url){const image=node("img","");image.className="product-image";image.src=o.image_url;image.alt=o.brand+" "+o.part_number+" — supplier product image";image.loading="lazy";image.referrerPolicy="no-referrer";image.addEventListener("error",()=>image.replaceWith(node("div","Image unavailable","product-image empty")),{once:true});e.append(image)}
- else e.append(node("div","Supplier image unavailable","product-image empty"));
- e.append(node("p",o.brand,"eyebrow"),node("h4",o.part_number),node("p",o.supplier,"muted"));
- const price=node("strong",o.item_price_cents===null?"Check seller":moneyCents(o.item_price_cents),"offer-price");e.append(price);
- const badge=node("p",o.item_price_cents===null?o.price_status:(freshOffer(o)?"Current supplier item price":"Previous price · refresh required"),"offer-age");badge.dataset.sourceId=o.source_id;e.append(badge);
- e.append(node("p","Delivered total pending shipping, tax and required items","muted"),node("p",o.availability+" · "+o.condition,"stock-label"),node("p",o.fitment_evidence?"Supplier VIN confirmation recorded":"Application matched · VIN fitment check needed",o.fitment_evidence?"confirmed":"fitment-label"));
- e.append(catalogLink(o.url,"Check supplier details ↗"),offerDetails(o,vehicle));
- return e;
+ const main=node("div","","offer-main"),identity=node("div","","offer-identity"),pricing=node("div","","offer-pricing");
+ if(o.image_url){const image=node("img","");image.className="product-image";image.src=o.image_url;image.alt=o.brand+" "+o.part_number+" — supplier product image";image.loading="lazy";image.referrerPolicy="no-referrer";image.addEventListener("error",()=>image.replaceWith(node("div","No image","product-image empty")),{once:true});main.append(image)}
+ else main.append(node("div","No supplier image","product-image empty"));
+ identity.append(node("p",o.brand,"eyebrow"),node("h4",o.part_number),node("p",o.supplier,"muted"),node("p",o.fitment_evidence?"Supplier VIN confirmation recorded":"Application matched · confirm VIN fitment",o.fitment_evidence?"confirmed":"fitment-label"));
+ pricing.append(node("strong",o.item_price_cents===null?"Check seller":moneyCents(o.item_price_cents),"offer-price"));
+ const badge=node("p",o.item_price_cents===null?o.price_status:(freshOffer(o)?"Current supplier item price":"Previous price · refresh required"),"offer-age");badge.dataset.sourceId=o.source_id;pricing.append(badge);
+ pricing.append(node("p",(o.availability==="unknown"?"Stock not reported":o.availability)+" · "+o.condition,"stock-label"),node("p","Item only · delivery costs pending","muted"),catalogLink(o.url,"Check supplier ↗"));
+ main.append(identity,pricing);e.append(main,offerDetails(o,vehicle));return e;
 }
 function recommendationEvidence(data){
  const detail=node("details","","recommendation-evidence"),c=data.evidence;
@@ -79,7 +79,9 @@ function renderCatalog(data,hydrateProfile=false){
   const offers=data.offers.filter(o=>o.tier===tier.id&&(!$("stockonly").checked||o.availability==="in stock"));
   if(!offers.length)column.append(node("p",tier.id==="economy"?"No economy option with sufficient application and quality evidence is listed yet.":"No reviewed options under this filter.","empty-tier"));
   offers.sort((a,b)=>(a.item_price_cents??Infinity)-(b.item_price_cents??Infinity));
-  for(const offer of offers)column.append(offerCard(offer,freshChoice?rec.source_id:null,v));
+  const current=offers.filter(freshOffer),primary=(current.length?current:offers).slice(0,2),other=offers.filter(o=>!primary.includes(o));
+  for(const offer of primary)column.append(offerCard(offer,freshChoice?rec.source_id:null,v));
+  if(other.length){const more=node("details","","other-suppliers");more.append(node("summary","More reviewed suppliers ("+other.length+")"));for(const offer of other)more.append(offerCard(offer,freshChoice?rec.source_id:null,v));column.append(more)}
   host.append(column);
  }
  if(!$("catalogmessage").dataset.busy)$("catalogmessage").textContent=data.refreshed_at?"Last supplier check: "+catalogTime(data.refreshed_at)+". Current-price window: 15 minutes.":"No price check yet. Refresh supplier prices to retrieve current offers.";

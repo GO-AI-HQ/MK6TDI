@@ -268,6 +268,9 @@ def vehicle_identity():
 @app.put("/api/vehicle", dependencies=[Depends(authenticate)])
 async def save_vehicle_profile(payload: vehicle.VehicleProfile, request: Request):
     owner_json(request)
+    existing = procurement_context()[2]
+    if existing["profile_saved"] and all(existing[key] == value for key, value in payload.model_dump().items()):
+        return existing
     decoded = await vehicle.decode_identity(payload)
     if decoded["status"] == "identity conflict; review needed":
         raise HTTPException(422, "VIN basic identity conflicts with the saved vehicle; check year, make, model and fuel type")

@@ -52,6 +52,7 @@ with sync_playwright() as p:
     page.locator("#stockonly").uncheck()
     page.locator(".offer-card").first.locator("summary").click()
     expect(page.locator(".offer-card").first.locator(".fitment-form button")).to_be_disabled()
+    page.locator(".offer-card").first.locator("summary").click()
     if os.getenv("MECHANIC_SCREENSHOT_DIR"):
         path = Path(os.environ["MECHANIC_SCREENSHOT_DIR"])
         path.mkdir(parents=True, exist_ok=True)
