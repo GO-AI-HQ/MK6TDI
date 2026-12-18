@@ -18,6 +18,8 @@ class VehicleProfile(BaseModel):
     build_date: str = Field(default="", max_length=30)
     emissions: str = Field(default="", max_length=100)
     additional_miles_goal: int = Field(default=250000, ge=1000, le=1000000)
+    pricing_zip: str = Field(default="", pattern=r"^(?:[0-9]{5})?$")
+    goal_start_mileage: int | None = Field(default=None, ge=0, le=2000000)
 
     @field_validator("vin")
     @classmethod
@@ -96,12 +98,12 @@ def identity(rows, diagnostic):
     supported = (profile.year == 2013 and profile.make.casefold() == "volkswagen"
                  and profile.model.casefold() == "jetta" and profile.engine_code == "CJAA"
                  and profile.transmission == "DQ250" and not conflicts)
-    fingerprint = {k: v for k, v in data.items() if k != "additional_miles_goal"}
+    fingerprint = {k: v for k, v in data.items() if k not in ("additional_miles_goal", "pricing_zip", "goal_start_mileage")}
     fingerprint["controllers"] = {module: {k: c.get(k) for k in ("software_number", "software_version", "hardware_number", "hardware_version")}
                                   for module, c in controllers.items() if module in ("01", "02")}
     key = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
     miles = [r for r in valid if r.get("mileage") is not None and r.get("kind") not in ("catalog", "vehicle", "fitment")]
-    mileage_row = max(miles, key=lambda r: (r["date"], r["id"])) if miles else None
+    mileage_row = max(miles, key=lambda r: (r["date"], not bool(r.get("service_event")), r["id"])) if miles else None
     try:
         decode = json.loads(latest.get("notes", "{}")) if latest else {"status": "not checked"}
     except (ValueError, TypeError):

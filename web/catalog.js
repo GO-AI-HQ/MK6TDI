@@ -13,17 +13,17 @@ function offerDetails(o,vehicle){
  details.append(node("summary","Part details & fitment"));
  for(const [label,value] of [["Scope",o.scope],["Condition",o.condition],["Fitment",o.fitment],["Warranty",o.warranty],["Shipping","Not confirmed"],["Tax","Not confirmed"],["Core deposit","Not confirmed"],["Checked",catalogTime(o.retrieved_at)],["Price source",o.price_status]])details.append(node("p",label+": "+value,"muted"));
  if(o.fitment_evidence){
-  details.append(node("p","Supplier confirmation recorded · "+o.fitment_evidence.date,"confirmed"),node("p",o.fitment_evidence.reference,"muted"));
+  details.append(node("p","Supplier confirmation recorded · "+o.fitment_evidence.date,"confirmed"),node("p",o.fitment_evidence.reference,"muted"),node("p","OE reference: "+(o.fitment_evidence.oe_reference||"Not recorded"),"muted"));
  }else{
   const form=node("form","","fitment-form"),reference=node("input",""),date=node("input",""),message=node("p","","muted");
   reference.name="reference";reference.minLength=5;reference.maxLength=500;reference.required=true;reference.placeholder="Supplier email, quote or confirmation reference";
   date.name="confirmation_date";date.type="date";date.required=true;date.value=localDate();date.max=localDate();
-  const refLabel=node("label","Record confirmation from this supplier"),dateLabel=node("label","Confirmation date");refLabel.append(reference);dateLabel.append(date);
+  const refLabel=node("label","Record confirmation from this supplier"),dateLabel=node("label","Confirmation date"),oeLabel=node("label","OE reference confirmed by the supplier"),supLabel=node("label","Supersession reference, if different"),oe=node("input",""),sup=node("input","");refLabel.append(reference);dateLabel.append(date);oe.required=true;oe.maxLength=100;sup.maxLength=500;oeLabel.append(oe);supLabel.append(sup);
   const submit=node("button","Record VIN fitment confirmation");submit.type="submit";
   if(!vehicle.vin||!vehicle.profile_saved){submit.disabled=true;message.textContent="Save the private vehicle VIN before recording supplier confirmation."}
-  form.append(refLabel,dateLabel,submit,message);
+  form.append(refLabel,dateLabel,oeLabel,supLabel,submit,message);
   form.addEventListener("submit",async e=>{e.preventDefault();submit.disabled=true;try{
-   const result=await api("/api/procurement/fitment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_id:o.source_id,reference:reference.value,confirmation_date:date.value})});
+   const result=await api("/api/procurement/fitment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_id:o.source_id,reference:reference.value,confirmation_date:date.value,oe_reference:oe.value,supersession_reference:sup.value})});
    renderCatalog(result);$("catalogmessage").textContent="Supplier confirmation saved for this exact part and vehicle identity.";
   }catch(err){message.textContent=err.message;submit.disabled=false}});
   details.append(form);
@@ -40,7 +40,7 @@ function offerCard(o,choice,vehicle){
  pricing.append(node("strong",o.item_price_cents===null?"Check seller":moneyCents(o.item_price_cents),"offer-price"));
  const badge=node("p",o.item_price_cents===null?o.price_status:(freshOffer(o)?"Current supplier item price":"Previous price · refresh required"),"offer-age");badge.dataset.sourceId=o.source_id;pricing.append(badge);
  pricing.append(node("p",(o.availability==="unknown"?"Stock not reported":o.availability)+" · "+o.condition,"stock-label"),node("p","Item only · delivery costs pending","muted"),catalogLink(o.url,"Check supplier ↗"));
- main.append(identity,pricing);e.append(main,offerDetails(o,vehicle));return e;
+ main.append(identity,pricing);e.append(main,offerDetails(o,vehicle));const compare=node("button","Add complete-cost quote");compare.type="button";compare.className="secondary-button";compare.addEventListener("click",()=>beginCostQuote(o.source_id));e.append(compare);return e;
 }
 function recommendationEvidence(data){
  const detail=node("details","","recommendation-evidence"),c=data.evidence;
@@ -59,6 +59,7 @@ function recommendationEvidence(data){
 }
 function renderCatalog(data,hydrateProfile=false){
  catalogData=data;
+ if(typeof renderWorkbench==="function")renderWorkbench(data);
  const v=data.vehicle;
  $("vehicleline").textContent=[v.year,v.make,v.model,v.engine_code||"engine unconfirmed",v.transmission||"transmission unconfirmed",v.vin?"VIN ending "+v.vin.slice(-6):"VIN needed"].join(" · ");
  $("longevitygoal").textContent=data.goal;

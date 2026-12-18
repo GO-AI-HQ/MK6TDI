@@ -4,7 +4,7 @@ const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=te
 let all=[];
 async function api(path,options){const r=await fetch(path,options);if(!r.ok){let detail;try{const body=await r.json();detail=typeof body.detail==="string"?body.detail:Array.isArray(body.detail)?body.detail.map(x=>x.loc.slice(1).join(" ")+": "+x.msg).join("; "):null}catch(_){}throw Error(detail||"The request could not be completed. Please try again.")}return r.json()}
 function draw(){
- const observations=all.filter(r=>!["vehicle","catalog","fitment"].includes(r.kind));
+ const observations=all.filter(r=>!["vehicle","catalog","fitment","costquote"].includes(r.kind));
  const miles=all.filter(x=>x.mileage!==null).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
  $("odometer").textContent=miles.length?miles[0].mileage.toLocaleString()+" mi":"—";
  const metrics=[["Stored scans",all.filter(x=>x.kind==="scan").length],["Fault records",all.filter(x=>x.kind==="fault").length],["Recordings",all.filter(x=>x.kind==="chart").length],["Manual measurements",all.filter(x=>x.kind==="telemetry").length],["Recorded service costs","$"+all.filter(x=>x.kind==="maintenance").reduce((a,b)=>a+(b.cost||0),0).toFixed(2)]];

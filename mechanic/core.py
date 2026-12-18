@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from mechanic.repair import RepairQuote, quote_totals
 from mechanic.vehicle import VehicleProfile
+from mechanic.costing import CostQuote
+from mechanic.maintenance import ServiceEvent
 
 class ControllerIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -26,7 +28,7 @@ class FaultEvent(BaseModel):
 
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    kind: Literal["scan", "telemetry", "maintenance", "quote", "fault", "chart", "vehicle", "catalog", "fitment"]
+    kind: Literal["scan", "telemetry", "maintenance", "quote", "fault", "chart", "vehicle", "catalog", "fitment", "costquote"]
     date: date
     mileage: int | None = Field(default=None, ge=0, le=2000000)
     title: str = Field(min_length=1, max_length=160)
@@ -41,9 +43,17 @@ class Record(BaseModel):
     fault_event: FaultEvent | None = None
     repair_quote: RepairQuote | None = None
     vehicle_profile: VehicleProfile | None = None
+    cost_quote: CostQuote | None = None
+    service_event: ServiceEvent | None = None
 
     @model_validator(mode="after")
     def check_repair_quote(self):
+        if self.cost_quote is not None and (self.kind != "costquote" or self.date != self.cost_quote.observed_on):
+            raise ValueError("Cost quote requires matching record kind and date")
+        if self.kind == "costquote" and self.cost_quote is None:
+            raise ValueError("Cost quote record requires structured quote data")
+        if self.service_event is not None and (self.kind != "maintenance" or self.date != self.service_event.completed_on or self.mileage != self.service_event.mileage):
+            raise ValueError("Service event requires matching maintenance kind, date and mileage")
         if self.vehicle_profile is not None and self.kind != "vehicle":
             raise ValueError("Vehicle profile requires a vehicle record")
         if self.kind == "vehicle" and self.vehicle_profile is None:
