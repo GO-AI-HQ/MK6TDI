@@ -29,9 +29,34 @@ function renderChart(x){
  if(s.profile)for(const [name,v] of Object.entries(s.profile.paired_comparisons))host.append(node("p",name+": mean absolute difference "+v.mean_absolute_error.toFixed(3)+" · "+v.paired_samples+" paired samples","muted"));
  for(const warning of s.warnings)host.append(node("p",warning,"muted"));
 }
-async function chartList(){const items=await api("/api/charts");$("chartlist").replaceChildren(...items.map(r=>{const b=node("button",r.date+" · "+r.title);b.type="button";b.addEventListener("click",async()=>{try{renderChart(await api("/api/charts/"+r.id))}catch(e){$("chartmessage").textContent=e.message}});return b}))}
+let activeChartId=null,chartRequest=0;
+async function openSavedChart(id){
+ const request=++chartRequest,host=$("chartplot");
+ activeChartId=String(id);
+ for(const button of $("chartlist").querySelectorAll("button"))button.setAttribute("aria-pressed",String(button.dataset.chartId===activeChartId));
+ host.replaceChildren(node("p","Loading recorded telemetry…","muted"));
+ try{
+  const data=await api("/api/charts/"+encodeURIComponent(id));
+  if(request!==chartRequest)return;
+  renderChart(data);
+ }catch(e){
+  if(request!==chartRequest)return;
+  host.replaceChildren(node("p","Telemetry graph unavailable: "+e.message));
+  $("chartmessage").textContent=e.message;
+ }
+}
+async function chartList(){
+ const items=await api("/api/charts");
+ $("chartlist").replaceChildren(...items.map(r=>{
+  const b=node("button",r.date+" · "+r.title);b.type="button";
+  b.dataset.chartId=String(r.id);b.setAttribute("aria-pressed",String(b.dataset.chartId===activeChartId));
+  b.addEventListener("click",()=>openSavedChart(r.id));return b;
+ }));
+ if(!items.length){$("chartplot").replaceChildren(node("p","No recordings yet. Import a CSV to view telemetry.","muted"));return}
+ if(!items.some(r=>String(r.id)===activeChartId))await openSavedChart(items[0].id);
+}
 $("chartimport").elements.date.value=localDate();
-$("chartimport").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget.elements;try{if(f.file.files[0].size>50000)throw Error("Chart exceeds 50 KB");const x=await api("/api/charts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({date:f.date.value,title:f.title.value,condition:f.condition.value,csv:await f.file.files[0].text()})});renderChart(x);$("chartmessage").textContent=x.duplicate?"Already imported.":"Imported.";await chartList();await refresh()}catch(err){$("chartmessage").textContent=err.message}});
+$("chartimport").addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget.elements;try{if(f.file.files[0].size>50000)throw Error("Chart exceeds 50 KB");const x=await api("/api/charts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({date:f.date.value,title:f.title.value,condition:f.condition.value,csv:await f.file.files[0].text()})});activeChartId=String(x.id);++chartRequest;renderChart(x);$("chartmessage").textContent=x.duplicate?"Already imported.":"Imported.";await chartList();await refresh()}catch(err){$("chartmessage").textContent=err.message}});
 chartList().catch(e=>{$("chartmessage").textContent=e.message});
 
 async function showOpenVAG(){try{const s=await api("/api/integrations/openvag");const e=$("openvagstatus");e.replaceChildren(node("p","OpenVAG: "+s.status+(s.mode?" · "+s.mode:"")));if(s.counts)e.append(node("pre",JSON.stringify(s.counts,null,2)));if(s.status!=="available")e.append(node("p","Reference corpus not available. Local fault notes remain accessible; unavailable is not the same as no fault.","muted"));}catch(err){$("openvagstatus").textContent=err.message}}

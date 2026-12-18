@@ -14,6 +14,8 @@ jobs:
       - run: python -m pytest -q
       - run: node --check web/app.js
 
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
       - name: Container startup under restrictive source permissions
         run: |
           chmod -R go-rwx mechanic web
@@ -23,6 +25,7 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:18080/api/health; then
               curl --fail --silent -u mechanic:synthetic-test-password http://127.0.0.1:18080/api/records
+              python tests/browser_smoke.py
               exit 0
             fi
             sleep 1
