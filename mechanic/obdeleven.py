@@ -14,8 +14,17 @@ def parse_chart(raw: str) -> dict:
     if not header or header[0].strip().lower() != "time" or not 2 <= len(header) <= 65:
         raise ValueError("Expected OBDeleven semicolon-separated chart with time column")
     channels = [h.strip() for h in header[1:]]
-    if not all(channels) or len(set(channels)) != len(channels):
-        raise ValueError("Missing or duplicate channel labels")
+    if not all(channels):
+        raise ValueError("Missing channel labels")
+    keep = []
+    duplicates = []
+    seen = {}
+    for i,name in enumerate(channels):
+        if name in seen:
+            duplicates.append((seen[name],i))
+        else:
+            seen[name]=i
+            keep.append(i)
     times, rows = [], []
     for line, row in enumerate(reader, 2):
         if not row or not any(row):
@@ -28,8 +37,10 @@ def parse_chart(raw: str) -> dict:
                 raise ValueError()
         except ValueError:
             raise ValueError(f"Invalid/non-increasing timestamp at line {line}")
+        if any(row[a+1].strip()!=row[b+1].strip() for a,b in duplicates):
+            raise ValueError(f"Conflicting duplicate channel values at line {line}")
         values = []
-        for v in row[1:]:
+        for v in (row[i+1] for i in keep):
             v = v.strip()
             try:
                 x = float(v.replace(",", ".")) if v else None
@@ -42,6 +53,8 @@ def parse_chart(raw: str) -> dict:
         rows.append(values)
     if not rows:
         raise ValueError("No chart samples")
+    duplicate_labels=[channels[b] for a,b in duplicates]
+    channels=[channels[i] for i in keep]
     stats = {}
     for i, name in enumerate(channels):
         valid = [r[i] for r in rows if r[i] is not None]
@@ -61,7 +74,7 @@ def parse_chart(raw: str) -> dict:
     result = {"sha256":hashlib.sha256(raw.encode()).hexdigest(),"samples":len(rows),"duration_ms":duration,
             "sample_hz":(len(rows)-1)*1000/duration if duration else None,"channels":stats,"paired_metrics":pairs,
             "warnings":["Time interpreted as milliseconds for OBDeleven chart exports.","Channel units are not supplied in this CSV; verify separately.","Statistics alone do not establish component health or roadworthiness."],
-            "timestamps_ms":times,"series":rows,"channel_order":channels}
+            "duplicate_identical_labels":duplicate_labels,"timestamps_ms":times,"series":rows,"channel_order":channels}
 
     result['profile'] = interpret(result)
     return result

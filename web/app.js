@@ -45,6 +45,19 @@ async function renderDiagnostics(){
  try{
   const d=await api("/api/diagnostics");
   host.replaceChildren(node("p",d.disclaimer,"muted"),node("p",d.chart_count+" saved recordings · "+d.numeric_recording_samples+" parsed samples","muted"));
+  for(const c of Object.values(d.controller_identities||{})){
+   host.append(node("p","Controller "+c.module+" · "+c.description+" · "+c.software_number+" / "+c.software_version,"muted"));
+  }
+  for(const cluster of d.fault_event_clusters||[]){
+   host.append(node("p","Shared fault mileage "+cluster.event_odometer_km+" km · modules "+cluster.modules.join(", "),"tag"),node("p",cluster.caution,"muted"));
+  }
+  for(const session of d.recording_analysis||[]){
+   const detail=node("details","");detail.append(node("summary",session.title+" · "+session.samples+" samples"),node("p",session.condition,"muted"));
+   for(const [name,metric] of Object.entries(session.metrics)){
+    detail.append(node("strong",name.replaceAll("_"," ")),node("pre",JSON.stringify(metric,null,2),"note"));
+   }
+   host.append(detail);
+  }
   if(d.invalid_chart_ids.length)host.append(node("p","Unreadable chart records: "+d.invalid_chart_ids.join(", "),"tag"));
   for(const c of d.components){
    const e=node("article","","row");e.append(node("div",c.priority+" · "+c.status,"tag"),node("h3",c.component),node("p",c.assessment));
