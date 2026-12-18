@@ -328,3 +328,45 @@ def test_repair_comparison_conditions(client):
     assert q(ids[0],ids[1]).json()["channels"][0]["delta"]==10
     assert q(ids[0],ids[2]).status_code==422
     assert q(ids[1],ids[0]).status_code==422
+
+def test_rockauto_disabled_and_owner_only(client,monkeypatch):
+    from mechanic import rockauto
+    monkeypatch.delenv("ROCKAUTO_MCP_URL",raising=False)
+    monkeypatch.delenv("ROCKAUTO_MCP_APPROVED",raising=False)
+    async def no_call(*args):
+        raise AssertionError("External calls forbidden while disabled")
+    monkeypatch.setattr(rockauto,"_call",no_call)
+    path="/api/repair/rockauto/lookup"
+    p={"part_number":"DMF126"}
+    assert client.get("/api/repair",auth=auth).json()["rockauto"]["status"].startswith("manual")
+    assert client.post(path,json=p).status_code==401
+    assert client.post(path,json=p,auth=auth,headers={"sec-fetch-site":"cross-site"}).status_code==403
+    assert client.post(path,json={"part_number":"*"},auth=auth).status_code==422
+    assert client.post(path,json=p,auth=auth).json()["status"]=="disabled"
+    token="synthetic-test-token-"*3
+    monkeypatch.setenv("MECHANIC_READ_TOKEN",token)
+    assert client.post(path,json=p,headers={"X-Mechanic-Read-Token":token}).status_code==401
+
+def test_rockauto_normalizes_discovery_without_claims(client,monkeypatch):
+    import inspect
+    from mcp.client.streamable_http import streamable_http_client
+    from mechanic import rockauto
+    assert "http_client" in inspect.signature(streamable_http_client).parameters
+    monkeypatch.setenv("ROCKAUTO_MCP_URL","https://example.invalid/mcp")
+    monkeypatch.setenv("ROCKAUTO_MCP_APPROVED","yes")
+    async def fake(url,part):
+        assert url=="https://example.invalid/mcp" and part=="DMF126"
+        return [{"manufacturer":"Synthetic","partNumber":"TEST123","description":"Fixture","price":"$1",
+                 "moreInfoUrl":"https://www.rockauto.com/en/moreinfo.php?pk=123","catalogUrl":"https://rockauto.com.evil.invalid/"},
+                {"manufacturer":"Invalid"}]
+    monkeypatch.setattr(rockauto,"_call",fake)
+    result=client.post("/api/repair/rockauto/lookup",auth=auth,json={"part_number":"DMF126"}).json()
+    assert result["status"]=="results" and len(result["listings"])==1
+    row=result["listings"][0]
+    assert row["price"] is None and row["catalog_url"] is None and row["fitment"]=="unverified candidate"
+    assert row["detail_url"].startswith("https://www.rockauto.com/")
+    async def failed(*args):
+        raise RuntimeError("Synthetic secret")
+    monkeypatch.setattr(rockauto,"_call",failed)
+    result=client.post("/api/repair/rockauto/lookup",auth=auth,json={"part_number":"DMF126"}).json()
+    assert result["status"]=="unavailable" and "Synthetic secret" not in str(result)

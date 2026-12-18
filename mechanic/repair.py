@@ -17,6 +17,7 @@ REFERENCES=[
  {"id":"egr","part":"Low-pressure EGR filter (not whole EGR assembly)","references":["1K0253120 family"],"fitment":"candidate; verify exact suffix and required hardware","condition":"New OEM-equivalent as indicated by inspection","sources":["https://www.europaparts.com/egr-filter-1k0253120.html",TSB]},
 ]
 SUPPLIERS=[
+ {"name":"RockAuto","parts":["dmf","dsg","dpf","egr"],"url":"https://www.rockauto.com/","note":"Manual catalog and exact-number discovery; no stock or fitment claim"},
  {"name":"Cascade German","parts":["dmf","dpf"],"url":"https://cascadegerman.com/product/flywheel-common-rail-dsg/"},
  {"name":"IDParts","parts":["dmf","egr"],"url":"https://www.idparts.com/dsg-flywheel-2009-sachs-03l105266dc-2295000541-p-12992.html"},
  {"name":"Europa Parts","parts":["dpf","egr"],"url":"https://www.europaparts.com/catalytic-converter-1k0254708gx.html"},
