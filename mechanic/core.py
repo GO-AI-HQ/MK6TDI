@@ -3,6 +3,25 @@ from datetime import date
 from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict
 
+class ControllerIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    module: Literal["01","02","03","09","19"]
+    description: str = Field(max_length=100)
+    software_number: str = Field(max_length=40)
+    software_version: str = Field(max_length=20)
+    hardware_number: str = Field(max_length=40)
+    hardware_version: str = Field(max_length=20)
+    coding: str | None = Field(default=None,max_length=200)
+
+class FaultEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    module: Literal["01","02","03","09","19"]
+    status: Literal["static","intermittent","unknown"]
+    event_odometer_km: int | None = Field(default=None,ge=0,le=4000000)
+    priority: int | None = Field(default=None,ge=0,le=255)
+    frequency: int | None = Field(default=None,ge=0,le=1000000)
+    driving_cycle: int | None = Field(default=None,ge=0,le=255)
+
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     kind: Literal["scan", "telemetry", "maintenance", "quote", "fault", "chart"]
@@ -16,6 +35,8 @@ class Record(BaseModel):
     condition: str = Field(default="", max_length=300)
     confidence: Literal["confirmed", "provisional", "unverified", "invalid"] = "unverified"
     cost: float | None = Field(default=None, ge=0, le=1000000)
+    controller: ControllerIdentity | None = None
+    fault_event: FaultEvent | None = None
 
 CODE = re.compile(r"^(?:[PBCU][0-9A-F]{4}|[0-9]{5})$")
 # Original summaries, not copied manufacturer tables.
