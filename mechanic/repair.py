@@ -49,6 +49,8 @@ class RepairQuote(BaseModel):
 
     @model_validator(mode="after")
     def check(self):
+        if sum(getattr(self,k) for k in ("parts_cents","labor_cents","shipping_cents","fees_cents","tax_cents","core_deposit_cents"))>100000000:
+            raise ValueError("Quote total exceeds supported limit")
         if self.potential_core_refund_cents>self.core_deposit_cents:
             raise ValueError("Potential core refund cannot exceed deposit")
         if self.standalone_labor_cents is not None and self.standalone_labor_cents<self.labor_cents:
