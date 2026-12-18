@@ -1,6 +1,6 @@
 # Repository integration foundation
 
-The ten fork revisions are pinned in mechanic/integrations.py. The registry is an inventory, not a package installation manifest. The only existing upstream data adapter is OpenVAG, which requires an authorized SQLite snapshot or trusted API. No upstream code is executed by the registry.
+The ten fork revisions are pinned in mechanic/integrations.py. The registry is an inventory, not a package installation manifest. The only existing upstream data adapter is OpenVAG, which requires an authorized SQLite snapshot or trusted API. No upstream code is executed by the registry. Both OBD forks have now executed successfully in isolated CI; neither is installed into the MECHANIC runtime.
 
 VAG Blocks and PyVCDS document plaintext label workflows. MECHANIC implements an independent, limited preview of comma-delimited group, field, label rows. Provide source attribution and exact controller identity. Example synthetic row: 003,1,Example label. Duplicate conflicting fields are excluded; unsupported rows (including redirects and group headings) are reported. Encrypted or binary labels are unsupported. Preview is owner-only, does not persist content or modify profiles, and never confirms applicability. No GPL source or proprietary diagnostic corpus is copied.
 

@@ -15,13 +15,29 @@ SOURCES = [
  ("vagcan","81893f6c3d492ff670f7d0c9c7418cb46dfb4455","CAN diagnostic and virtual-car tooling","blocked","Compatible hardware, authorized database and simulator validation"),
 ]
 
+# Evidence is tied to the pinned revisions above; it does not imply an installed runtime.
+SIMULATOR_ACCEPTANCE = {
+    "obd-mcp-server": {
+        "revision": "d317182138804af555214321bb57e9ec7139abfc",
+        "checks": ["synthetic stdio acceptance"],
+    },
+    "obd2-mcp": {
+        "revision": "fa378ac836adef077ff0b0cef63bb6f38d06168a",
+        "checks": ["mock vehicle demo", "MCP stdio tool acceptance"],
+    },
+}
+ACCEPTANCE_RUN = "https://github.com/GO-AI-HQ/MK6TDI/actions/runs/50321656231"
+
 def registry():
     provider=openvag.status()
     entries=[]
     for name,revision,capability,stage,dependency in SOURCES:
         runtime=provider["status"] if name=="OpenVAG" else ("preview available" if stage=="format-compatible preview" else "not connected")
-        entries.append({"name":name,"revision":revision,"source":"https://github.com/GO-AI-HQ/"+name+"/tree/"+revision,
+        validation=SIMULATOR_ACCEPTANCE.get(name)\n        tested=validation is not None and validation["revision"]==revision\n        entries.append({"name":name,"revision":revision,"source":"https://github.com/GO-AI-HQ/"+name+"/tree/"+revision,
                         "capability":capability,"integration":stage,"runtime":runtime,
-                        "dependency":dependency,"upstream_code_executed":False})
+                        "dependency":dependency,"upstream_code_executed":False,
+                        "simulator_validation":({"status":"passed in isolated CI","revision":revision,
+                            "checks":validation["checks"],"evidence_url":ACCEPTANCE_RUN,
+                            "vehicle_access":False,"private_records_used":False} if tested else {"status":"not validated"})})
     return {"repositories":entries,"openvag":provider,
-            "scope":"Pinned reference inventory; not a claim of installed or tested upstream code. Offline label preview is independently implemented for a limited plaintext format. All vehicle hardware commands disabled."}
+            "scope":"Pinned reference inventory; upstream_code_executed describes this runtime only. Simulator acceptance evidence is separate from installation and vehicle compatibility. Offline label preview is independently implemented for a limited plaintext format. All vehicle hardware commands disabled."}
