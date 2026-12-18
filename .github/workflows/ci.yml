@@ -13,3 +13,18 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
       - run: node --check web/app.js
+
+      - name: Container startup under restrictive source permissions
+        run: |
+          chmod -R go-rwx mechanic web
+          docker build -t mechanic-smoke .
+          docker run --rm -d --name mechanic-smoke -p 127.0.0.1:18080:8080 -e MECHANIC_PASSWORD=synthetic-test-password mechanic-smoke
+          trap 'docker logs mechanic-smoke || true; docker rm -f mechanic-smoke || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/api/health; then
+              curl --fail --silent -u mechanic:synthetic-test-password http://127.0.0.1:18080/api/records
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
