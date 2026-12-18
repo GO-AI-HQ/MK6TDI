@@ -12,7 +12,7 @@ from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
-from mechanic import openvag
+from mechanic import openvag, repair
 from mechanic.integrations import registry
 from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
@@ -176,7 +176,10 @@ def measurement_profiles():
 
 @app.get("/api/diagnostics", dependencies=[Depends(read_access)])
 def diagnostic_intelligence():
-    return correlate(records())
+    result=correlate(records())
+    work=repair.plan(result)
+    summary={"tasks":[{k:t[k] for k in ("priority","title","authorization")} for t in work["tasks"]],"catalog_applicability":work["catalog_applicability"],"caution":work["caution"]}
+    return {"repair_summary":summary,**result}
 
 @app.get("/api/integrations", dependencies=[Depends(read_access)])
 def repository_registry():
@@ -195,6 +198,31 @@ def label_preview(payload: LabelPreview, request: Request):
         raise HTTPException(403,"Cross-site requests forbidden")
     try:
         return preview_labels(payload.text,payload.controller,payload.source)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc))
+
+@app.get("/api/repair",dependencies=[Depends(read_access)])
+def repair_command():
+    rows=records()
+    return {"work_order":repair.plan(correlate(rows)),"quotes":repair.quote_groups(rows)}
+
+@app.post("/api/repair/quotes",status_code=201,dependencies=[Depends(authenticate)])
+def save_repair_quote(payload: repair.RepairQuote, request: Request):
+    if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
+        raise HTTPException(415,"JSON required")
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(403,"Cross-site requests forbidden")
+    result=save(Record(kind="quote",date=payload.date,title=("Repair quote — "+payload.supplier)[:160],
+        notes=payload.notes,confidence="provisional",repair_quote=payload))
+    return {"record_id":str(result["id"]),**repair.quote_totals(payload)}
+
+@app.get("/api/repair/compare",dependencies=[Depends(read_access)])
+def compare_repair_recordings(before_id:int,after_id:int):
+    found={r["id"]:r for r in records() if r["kind"]=="chart" and r["id"] in (before_id,after_id)}
+    if before_id not in found or after_id not in found:
+        raise HTTPException(404,"Recording not found")
+    try:
+        return repair.compare_recordings(found[before_id],found[after_id])
     except ValueError as exc:
         raise HTTPException(422,str(exc))
 
