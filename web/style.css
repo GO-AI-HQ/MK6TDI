@@ -9,3 +9,17 @@
 @media(max-width:700px){.offer-main{grid-template-columns:66px minmax(0,1fr);gap:14px}.offer-main .product-image{height:66px}.offer-pricing{grid-column:2}.offer-identity h4{font-size:18px}.offer-identity .fitment-label,.offer-identity .confirmed{font-size:11px}.offer-pricing .offer-price{font-size:24px}.offer-card{padding:12px}}
 
 [hidden]{display:none!important}.secondary-button{background:transparent;border:1px solid #47636b;color:#a9dbdc;margin-top:12px;font-size:12px;padding:8px 11px}.secondary-button:hover{background:#243d43}.table-wrap{overflow-x:auto;max-width:100%;margin:16px 0}.cost-table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}.cost-table th{text-align:left;color:#a3bdcb;font-size:12px;letter-spacing:.04em}.cost-table th,.cost-table td{padding:14px 12px;border-bottom:1px solid #304052;vertical-align:top}.cost-table td:first-child{min-width:220px}.cost-table td:nth-child(3){min-width:115px}.cost-table .muted{font-size:11px}.comparison-group{padding:12px 0}.quote-detail{margin-top:10px}.quote-detail summary{cursor:pointer;color:#90d6dc;font-size:12px}.care-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}.care-column{border:1px solid #344457;border-radius:9px;padding:16px;background:#0d1723;min-width:0}.care-column h3{margin:0 0 10px}.care-row{padding:12px 0;border-bottom:1px solid #2a3647;overflow-wrap:anywhere}.care-row:last-child{border-bottom:0}.care-row strong{font-size:13px}.care-row p{font-size:12px}.care-service{border-bottom:1px solid #304052;padding:13px 0}.care-service summary{cursor:pointer;font-size:14px}#completecost,#careplan{scroll-margin-top:18px}#costmessage,#servicemessage{color:#a8e0d2}#costquote textarea,#servicehistory textarea{max-width:100%}@media(max-width:800px){.care-grid{grid-template-columns:1fr}}@media(max-width:600px){.cost-table th,.cost-table td{padding:10px}.comparison-group h3{font-size:16px}}
+
+@media(max-width:600px){
+ .cost-table{display:block;min-width:0;width:100%}
+ .cost-table thead{display:none}
+ .cost-table tbody{display:block}
+ .cost-table tr{display:flex;flex-direction:column;border-bottom:1px solid #304052;padding:12px 0}
+ .cost-table td{display:block;min-width:0!important;width:100%;border:0;padding:7px 0;overflow-wrap:anywhere}
+ .cost-table td::before{content:attr(data-label);display:block;color:#a3bdcb;font-size:11px;margin-bottom:5px}
+ .cost-table td:first-child{order:0}
+ .cost-table td:nth-child(3){order:1}
+ .cost-table td:nth-child(2){order:2}
+ .cost-table td:nth-child(4){order:3}
+ .cost-table td:nth-child(3)>strong{font-size:21px}
+}

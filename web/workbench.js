@@ -27,6 +27,7 @@ function quoteTable(quotes,comparison){
  for(const q of quotes){
   const row=node("tr","");row.dataset.quoteId=String(q.record_id);
   const supplier=node("td",""),scope=node("td",""),amount=node("td",""),checks=node("td","");
+  for(const [cell,label] of [[supplier,"Supplier / shop"],[scope,"Scope"],[amount,"Cash due"],[checks,"Checks remaining"]])cell.dataset.label=label;
   supplier.append(node("strong",q.supplier+(q.shop?" / "+q.shop:"")),node("p",q.brand+" "+q.part_number,"muted"));
   const detail=node("details","","quote-detail");detail.append(node("summary","Line items & evidence"));
   detail.append(node("p","Item subtotal: "+costMoney(q.parts_subtotal_cents),"muted"));

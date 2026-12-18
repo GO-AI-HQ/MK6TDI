@@ -104,6 +104,9 @@ with sync_playwright() as p:
         page.screenshot(path=str(path / "workbench-desktop.png"), full_page=True)
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Mobile layout overflows"
+    assert page.locator("#costcomparisons .table-wrap").first.evaluate("el=>el.scrollWidth<=el.clientWidth"), "Mobile quote total requires sideways scrolling"
+    cash = page.locator('#costcomparisons td[data-label="Cash due"]').first.bounding_box()
+    assert cash and cash["x"] >= 0 and cash["x"] + cash["width"] <= 390, "Cash total is offscreen"
     if os.getenv("MECHANIC_SCREENSHOT_DIR"):
         page.screenshot(path=str(path / "workbench-mobile.png"), full_page=True)
     assert not errors, errors
