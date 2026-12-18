@@ -13,6 +13,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
       - run: node --check web/app.js
+      - run: node --check web/catalog.js
 
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
@@ -26,6 +27,7 @@ jobs:
             if curl --fail --silent http://127.0.0.1:18080/api/health; then
               curl --fail --silent -u mechanic:synthetic-test-password http://127.0.0.1:18080/api/records
               python tests/browser_smoke.py
+              python tests/catalog_browser_smoke.py
               exit 0
             fi
             sleep 1
