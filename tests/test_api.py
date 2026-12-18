@@ -247,3 +247,40 @@ def test_plaintext_label_preview(client,monkeypatch):
     assert client.get("/api/integrations",headers={"X-Mechanic-Read-Token":token}).status_code==200
     assert client.post("/api/labels/preview",json=data,headers={"X-Mechanic-Read-Token":token}).status_code==401
     assert client.post("/api/labels/preview",json={**data,"text":"\x00binary"},auth=auth).status_code==422
+
+def test_expanded_performance_and_duplicate_columns(client):
+    from mechanic.obdeleven import parse_chart
+    from mechanic.performance import analyze
+    raw="time;Fuel pressure control: High fuel pressure (actual);Fuel pressure control: High fuel pressure (specified);Fuel pressure control: High fuel pressure (actual)\n0;300;310;300\n100;500;510;500\n200;;520;\n"
+    s=parse_chart(raw)
+    assert s["samples"]==3 and len(s["channel_order"])==2 and len(s["duplicate_identical_labels"])==1
+    assert analyze(s)["fuel_rail"]["paired_samples"]==2
+    assert analyze(s)["fuel_rail"]["mean_absolute_error"]==10
+    with pytest.raises(ValueError):
+        parse_chart(raw.replace("300;310;300","300;310;301"))
+    for title,chart in [("Rail",raw),("Actuator","time;Channel 034: Value 2;Channel 034: Value 3;Channel 120: Value 4\n0;90;91;0.7\n100;80;83;1.2\n")]:
+        assert client.post("/api/charts",auth=auth,json={"date":"2026-01-01","title":title,"csv":chart}).status_code==201
+    d=client.get("/api/diagnostics",auth=auth).json()
+    assert d["numeric_recording_samples"]==5
+    metrics={s["title"]:s["metrics"] for s in d["recording_analysis"]}
+    assert metrics["Rail"]["fuel_rail"]["paired_samples"]==2
+    assert metrics["Actuator"]["turbo_actuator"]["mean_absolute_error"]==2
+    assert any(e.get("parameter")=="rail_actual" for c in d["components"] for e in c["evidence"])
+
+def test_structured_controller_and_fault_correlation(client):
+    controller={"module":"02","description":"Synthetic gearbox","software_number":"TEST","software_version":"1","hardware_number":"TEST","hardware_version":"1"}
+    assert client.post("/api/records",auth=auth,json={"kind":"scan","date":"2026-01-01","title":"Synthetic controller","notes":"Synthetic identification","confidence":"confirmed","controller":controller}).status_code==201
+    for module,code,km in [("02","P1850",12345),("03","01314",12345),("19","01314",12346)]:
+        assert client.post("/api/records",auth=auth,json={"kind":"fault","date":"2026-01-01","title":"Synthetic event","code":code,"confidence":"confirmed","fault_event":{"module":module,"status":"intermittent","event_odometer_km":km,"frequency":1}}).status_code==201
+    d=client.get("/api/diagnostics",auth=auth).json()
+    assert d["controller_identities"]["02"]["software_number"]=="TEST"
+    assert len(d["fault_event_clusters"])==1
+    assert d["fault_event_clusters"][0]["modules"]==["02","03"]
+
+def test_performance_speed_and_boost_windows():
+    from mechanic.obdeleven import parse_chart
+    from mechanic.performance import analyze
+    b=parse_chart("time;Charge pressure control: Boost pressure (actual);Charge pressure control: Boost pressure (specified)\n0;1000;1000\n500;1100;1800\n1000;1500;1800\n1500;1750;1800\n")
+    assert analyze(b)["boost_steps"]["events"][0]["observed_catchup_seconds"]==1
+    d=parse_chart("time;Channel 008: Transmission input speed (G182);Channel 008: Drive shaft 2 speed (G502);Gear selected by clutches : Value 1;Gear selected by clutches : Actual current or unselected\n0;1000;1000;6;6\n500;1000;968;6;6\n1000;1000;1000;6;6\n")
+    assert analyze(d)["dsg_synchronization"]["gears"][0]["within_32_rpm"]==1
