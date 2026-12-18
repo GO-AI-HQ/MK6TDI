@@ -155,6 +155,7 @@ async function renderRepair(){
  const host=$("repairplan");
  try{
   const d=await api("/api/repair");repairWork=d.work_order;
+  renderRockAuto(d.rockauto);
   host.replaceChildren(node("p",repairWork.caution,"muted"),node("p",repairWork.catalog_applicability,"tag"));
   for(const task of repairWork.tasks){
    const e=node("article","","row");
@@ -196,3 +197,23 @@ $("repaircompare").addEventListener("submit",async e=>{
  try{const result=await api("/api/repair/compare?"+p.toString());host.replaceChildren(node("p",result.caution,"muted"));for(const c of result.channels)host.append(node("p",c.raw_label+": "+formatNumber(c.before_mean)+" → "+formatNumber(c.after_mean)+" (delta "+formatNumber(c.delta)+")"))}catch(err){host.textContent=err.message}
 });
 renderRepair();
+
+function renderRockAuto(s){
+ const form=$("rockautolookup");
+ $("rockautostatus").replaceChildren(node("p",s.status,"tag"),node("p",s.price_status,"muted"),node("p",s.caution,"muted"));
+ const select=form.elements.part_number;select.replaceChildren();
+ for(const part of s.part_numbers){const o=node("option",part);o.value=part;select.append(o)}
+ form.querySelector("button").disabled=!s.status.startsWith("configured");
+}
+$("rockautolookup").addEventListener("submit",async e=>{
+ e.preventDefault();const form=e.currentTarget,host=$("rockautoresults"),button=form.querySelector("button");
+ button.disabled=true;
+ try{
+  const d=await api("/api/repair/rockauto/lookup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+  host.replaceChildren(node("p",d.status,"tag"),node("p",d.caution,"muted"));
+  for(const r of d.listings){const entry=node("article","","row");entry.append(node("strong",r.manufacturer+" "+r.part_number),node("p",r.description),node("p","Price and stock unverified · "+r.fitment,"muted"));
+   for(const url of [r.catalog_url,r.detail_url]){if(url){const a=node("a","Catalog reference ↗");a.href=url;a.target="_blank";a.rel="noopener noreferrer";entry.append(a,document.createTextNode(" "))}}
+   host.append(entry);
+  }
+ }catch(err){host.textContent=err.message}finally{button.disabled=false}
+});
