@@ -151,7 +151,9 @@ def parse_offer(html, item, now=None):
         except (ValueError, TypeError, RecursionError):
             continue
     for product in products:
-        identity_text = " ".join(str(product.get(k, "")) for k in ("sku", "mpn", "productID", "name", "description"))
+        # A description can mention related/superseded parts. Prefer the actual
+        # manufacturer's ID, then SKU, and only then an explicit product title.
+        identity_text = product.get("mpn") or product.get("sku") or product.get("productID") or product.get("name", "")
         if not has_identifier(identity_text, item["aliases"]):
             continue
         # A related product with the same reference must not lend its offer to this page.
@@ -178,6 +180,9 @@ def parse_offer(html, item, now=None):
         valid = []
         for offer in offers if isinstance(offers, list) else []:
             if not isinstance(offer, dict) or not has_type(offer, "Offer"):
+                continue
+            offer_id = offer.get("mpn") or offer.get("sku")
+            if offer_id and not has_identifier(offer_id, item["aliases"]):
                 continue
             price, currency = offer.get("price"), offer.get("priceCurrency")
             if price is None:

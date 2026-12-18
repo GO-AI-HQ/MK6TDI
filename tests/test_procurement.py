@@ -58,6 +58,14 @@ def test_reject_related_products_currency_variants_and_expiry():
     assert p.parse_offer(document(image="https://attacker.invalid/pixel"), item, NOW)["image_url"] is None
 
 
+def test_description_cross_references_cannot_override_actual_part_or_variant():
+    item = p.SOURCES[0]
+    html = document(sku="DMF181", description="Also compare DMF126 and 03L105266DC")
+    assert p.parse_offer(html, item, NOW)["item_price_cents"] is None
+    html = document(offers=[{"@type": "Offer", "sku": "DMF181", "price": "100", "priceCurrency": "USD"}])
+    assert p.parse_offer(html, item, NOW)["item_price_cents"] is None
+
+
 def test_list_price_never_becomes_the_current_offer():
     item = p.SOURCES[0]
     offers = [{"@type": "Offer", "priceSpecification": [
