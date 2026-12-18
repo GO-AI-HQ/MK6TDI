@@ -37,9 +37,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install locked dependencies without hardware adapter
-        run: npm ci --omit=optional
+      - name: Install locked compiler and simulator dependencies
+        # TypeScript 7 ships its platform compiler as an optional dependency.
+        # Installing serialport does not connect hardware; both checks below force mock mode.
+        run: npm ci --include=optional
       - name: Execute upstream mock-vehicle read-only demo
         run: |
           npm run build
           node dist/index.js --demo --summary
+      - name: Verify upstream MCP tool calls against the mock vehicle
+        run: node test/smoke.mjs
