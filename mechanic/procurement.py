@@ -43,6 +43,7 @@ SOURCES = [
     source("idparts-sachs", "IDParts", "dmf", "2295000541", "Sachs", "oe", "https://www.idparts.com/dsg-flywheel-2009-sachs-03l105266dc-2295000541-p-12992.html", ("03L105266DC",)),
     source("fcp-luk", "FCP Euro", "dmf", "03L105266DC", "LuK", "oe", "https://www.fcpeuro.com/products/audi-vw-dual-mass-flywheel-luk-03l105266dc", ("DMF126", "LUK-03L105266DC")),
     source("fcp-genuine", "FCP Euro", "dmf", "03L105266DC", "Genuine Volkswagen", "genuine", "https://www.fcpeuro.com/products/vw-flywheel-genuine-vw-03l105266dc", ("VAG-03L105266DC",)),
+    source("teamvehicle-luk", "Team Vehicle", "dmf", "DMF126", "LuK", "oe", "https://teamvehicle.com/products/luk-dmf126"),
     source("europa-dpf", "Europa Parts", "dpf", "1K0254708GX", "Genuine Volkswagen", "genuine", "https://www.europaparts.com/catalytic-converter-1k0254708gx.html", condition="remanufactured"),
     source("europa-egr", "Europa Parts", "egr", "1K0253120", "Genuine Volkswagen", "genuine", "https://www.europaparts.com/egr-filter-1k0253120.html"),
 ]
@@ -160,6 +161,8 @@ def parse_offer(html, item, now=None):
         brand = product.get("brand")
         live_brand = brand.get("name", "") if isinstance(brand, dict) else brand
         allowed_brands = {re.sub(r"[^a-z0-9]", "", item["brand"].lower())}
+        if item["brand"] == "LuK":
+            allowed_brands.add("lukautomotivesystems")
         if item["tier"] == "genuine":
             allowed_brands.update(("genuineoem", "genuinevw", "genuineaudivw", "volkswagen", "vag"))
         if live_brand and re.sub(r"[^a-z0-9]", "", str(live_brand).lower()) not in allowed_brands:

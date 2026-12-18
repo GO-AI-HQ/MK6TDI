@@ -18,6 +18,8 @@ jobs:
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
       - name: Container startup under restrictive source permissions
+        env:
+          MECHANIC_SCREENSHOT_DIR: ${{ runner.temp }}/mechanic-preview
         run: |
           chmod -R go-rwx mechanic web
           docker build -t mechanic-smoke .
@@ -33,3 +35,11 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Save synthetic desktop and mobile previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mechanic-catalog-preview
+          path: ${{ runner.temp }}/mechanic-preview
+          if-no-files-found: ignore
+          retention-days: 3

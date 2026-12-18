@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
 let all=[];
-async function api(path,options){const r=await fetch(path,options);if(!r.ok)throw Error("Request failed: "+r.status+" "+(await r.text()).slice(0,300));return r.json()}
+async function api(path,options){const r=await fetch(path,options);if(!r.ok){let detail;try{const body=await r.json();detail=typeof body.detail==="string"?body.detail:Array.isArray(body.detail)?body.detail.map(x=>x.loc.slice(1).join(" ")+": "+x.msg).join("; "):null}catch(_){}throw Error(detail||"The request could not be completed. Please try again.")}return r.json()}
 function draw(){
  const observations=all.filter(r=>!["vehicle","catalog","fitment"].includes(r.kind));
  const miles=all.filter(x=>x.mileage!==null).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);

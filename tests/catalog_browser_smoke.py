@@ -15,7 +15,7 @@ rows = [{"id": 1, "date": NOW.date().isoformat(), "kind": "vehicle", "confidence
 diagnostic = {"components": [], "controller_identities": {}}
 v = vehicle.identity(rows, diagnostic)
 offers = []
-for index, source in enumerate(catalog.SOURCES[:4]):
+for index, source in enumerate(catalog.SOURCES[:5]):
     offer = catalog.base_offer(source)
     if index == 0:
         offer.update(item_price_cents=44998, currency="USD", price_status="live supplier offer", availability="in stock", retrieved_at=NOW.isoformat())
@@ -39,7 +39,7 @@ with sync_playwright() as p:
         route.fulfill(content_type="application/json", body=json.dumps(data))
     page.route("**/api/procurement**", respond)
     page.goto(BASE)
-    expect(page.locator("#catalogoffers .offer-card")).to_have_count(4)
+    expect(page.locator("#catalogoffers .offer-card")).to_have_count(5)
     expect(page.locator(".offer-card.recommended .offer-price")).to_have_text("$449.98")
     expect(page.locator("#catalogoffers")).to_contain_text("No economy option")
     expect(page.locator("#valuechoice")).to_contain_text("Only one reviewed")

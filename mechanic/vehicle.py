@@ -32,6 +32,14 @@ class VehicleProfile(BaseModel):
     def normalize(cls, value):
         return value.strip().upper()
 
+    @field_validator("make", "model")
+    @classmethod
+    def strip_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Vehicle name cannot be blank")
+        return value
+
 
 async def decode_identity(profile):
     if not profile.vin:
@@ -77,6 +85,10 @@ def identity(rows, diagnostic):
             profile.vin = vins.pop()
     data = profile.model_dump()
     conflicts = []
+    scan_vins = {vin for row in valid if row.get("kind") == "scan"
+                 for vin in re.findall(r"\bVIN\s*[:=]\s*([A-HJ-NPR-Z0-9]{17})\b", row.get("notes", "").upper())}
+    if latest and profile.vin and any(vin != profile.vin for vin in scan_vins):
+        conflicts.append("Saved VIN differs from a stored scan; separate vehicle records before comparing parts")
     if latest and engine_supported and profile.engine_code != "CJAA":
         conflicts.append("Saved engine differs from the recorded controller family")
     if latest and gearbox_supported and profile.transmission != "DQ250":

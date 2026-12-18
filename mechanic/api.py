@@ -74,7 +74,7 @@ async def headers(request, call_next):
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https://cascadegerman.com https://www.idparts.com https://www.fcpeuro.com https://www.europaparts.com https://assets.fcpeuro.com https://cdn.shopify.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https://cascadegerman.com https://www.idparts.com https://www.fcpeuro.com https://www.europaparts.com https://teamvehicle.com https://assets.fcpeuro.com https://cdn.shopify.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 

@@ -15,6 +15,7 @@ Reviewed product pages are fixed in `mechanic/procurement.py`. The first flywhee
 - [Cascade German LuK DMF126](https://cascadegerman.com/product/flywheel-common-rail-dsg/): the supplier documents CJAA/DSG application and OE reference 03L105266DC.
 - [IDParts Sachs 2295000541](https://www.idparts.com/dsg-flywheel-2009-sachs-03l105266dc-2295000541-p-12992.html): a separate OE-supplier candidate.
 - [FCP Euro LuK](https://www.fcpeuro.com/products/audi-vw-dual-mass-flywheel-luk-03l105266dc) and [Genuine VW](https://www.fcpeuro.com/products/vw-flywheel-genuine-vw-03l105266dc): same reviewed OE reference, not equivalent warranty or delivered cost by assumption.
+- [Team Vehicle LuK DMF126](https://teamvehicle.com/products/luk-dmf126): exact manufacturer SKU/MPN, brand and USD offer. The source spells the manufacturer as LUK AUTOMOTIVE SYSTEMS; that exact alias is accepted. Seller warranty, delivered cost and VIN fitment still require confirmation.
 
 DPF and low-pressure EGR-filter candidates use the existing reviewed references. The DSG service category deliberately has no automatically priced kit until exact fluid specification, quantity and kit scope are reviewed. Nothing invents an economy option merely to fill a column.
 

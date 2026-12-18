@@ -66,6 +66,14 @@ def test_list_price_never_becomes_the_current_offer():
     assert p.parse_offer(document(offers=offers), item, NOW)["item_price_cents"] == 40000
 
 
+def test_exact_manufacturer_alias_and_second_live_offer():
+    item = next(s for s in p.SOURCES if s["id"] == "teamvehicle-luk")
+    offers = [{"@type": "Offer", "price": 376.37, "priceCurrency": "USD", "availability": "https://schema.org/InStock"}]
+    row = p.parse_offer(document(item, brand={"name": "LUK AUTOMOTIVE SYSTEMS"}, offers=offers), item, NOW)
+    assert row["item_price_cents"] == 37637
+    assert p.parse_offer(document(item, brand={"name": "LUK LOOKALIKE"}), item, NOW)["item_price_cents"] is None
+
+
 def test_stale_prices_and_unavailable_stock_never_win():
     rows = profile_rows()
     v = vehicle.identity(rows, diagnostic())
@@ -104,6 +112,15 @@ def test_application_conflict_excludes_every_offer():
     assert p.catalog(rows, v, diagnostic(), now=NOW)["offers"] == []
 
 
+def test_different_scan_vin_blocks_application_and_goal_does_not_change_fitment_key():
+    rows = profile_rows()
+    original = vehicle.identity(rows, diagnostic())
+    rows[0]["vehicle_profile"]["additional_miles_goal"] = 200000
+    assert vehicle.identity(rows, diagnostic())["vehicle_key"] == original["vehicle_key"]
+    rows.append({"id": 4, "date": "2026-01-01", "kind": "scan", "confidence": "confirmed", "notes": "VIN: 3VWLL7AJ0DM000002"})
+    assert not vehicle.identity(rows, diagnostic())["catalog_supported"]
+
+
 def test_redirects_cannot_leave_reviewed_supplier(monkeypatch):
     original = httpx.AsyncClient
     calls = []
@@ -140,7 +157,7 @@ def test_owner_only_refresh_and_private_profile_flow(client, monkeypatch):
     assert response.status_code == 200 and response.json()["vin"] == VIN
     assert client.post("/api/procurement/refresh", json={"family": "dmf"}).status_code == 401
     result = client.post("/api/procurement/refresh", auth=AUTH, json={"family": "dmf"})
-    assert result.status_code == 200 and len(result.json()["offers"]) == 4
+    assert result.status_code == 200 and len(result.json()["offers"]) == 5
     assert calls and all(VIN not in url for url in calls)
     count = len(calls)
     assert client.post("/api/procurement/refresh", auth=AUTH, json={"family": "dmf"}).json()["cache_used"]
