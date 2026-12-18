@@ -6,6 +6,7 @@ Only known catalog references are sent, never a VIN, records, or free text.
 import asyncio
 import json
 import os
+import hashlib
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -23,13 +24,41 @@ def _endpoint():
         return None
     return url
 
-def status():
-    return {"supplier":"RockAuto","catalog":"https://www.rockauto.com/",
+def endpoint_key():
+    return hashlib.sha256((_endpoint() or "disabled").encode()).hexdigest()
+
+def status(rows=None):
+    configured=bool(_endpoint() and os.getenv("ROCKAUTO_MCP_APPROVED")=="yes")
+    out={"supplier":"RockAuto","catalog":"https://www.rockauto.com/",
             "source":SOURCE,"reviewed_revision":REVISION,"status":
-            "configured; live lookup not verified" if _endpoint() and os.getenv("ROCKAUTO_MCP_APPROVED")=="yes" else "manual catalog; automated lookup disabled",
+            "configured; no stored request receipt" if configured else "manual catalog; automated lookup disabled",
             "part_numbers":list(PART_NUMBERS),
             "price_status":"Exact-number upstream search does not return prices. Verify in catalog; record written quote separately.",
             "caution":"Third-party service, not an official RockAuto API. Operator must verify authorization, terms, endpoint and costs. No automatic purchase or VIN fitment confirmation."}
+    out.update(automated_lookup_enabled=configured,last_checked_at=None,last_success_at=None,last_listing_count=None)
+    if not configured:
+        return out
+    if rows is None:
+        from mechanic.store import records
+        rows=records()
+    receipts=[]
+    for row in rows:
+        if row.get("kind")!="catalog" or row.get("confidence")!="confirmed":continue
+        try:
+            data=json.loads(row.get("notes",""))
+            if data.get("provider")=="RockAuto" and data.get("endpoint_key")==endpoint_key():
+                receipts.append((row["id"],data))
+        except (ValueError,TypeError):continue
+    if receipts:
+        receipts.sort(key=lambda entry:entry[0],reverse=True)
+        latest=receipts[0][1]
+        success=next((data for _,data in receipts if data["result"]["status"] in ("results","no results returned")),None)
+        out["last_checked_at"]=latest.get("checked_at") or latest["result"].get("retrieved_at")
+        out["status"]="catalog connection verified by stored request" if latest["result"]["status"] in ("results","no results returned") else "latest catalog request unavailable"
+        if success:
+            out["last_success_at"]=success.get("checked_at") or success["result"].get("retrieved_at")
+            out["last_listing_count"]=len(success["result"].get("listings",[]))
+    return out
 
 def _catalog_url(value):
     if not isinstance(value,str) or len(value)>2000:

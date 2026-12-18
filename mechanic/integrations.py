@@ -1,5 +1,5 @@
 """Pinned upstream capability registry. No automatic installation or vehicle access."""
-from mechanic import openvag
+from mechanic import openvag, upstreams
 
 # Revisions reviewed 2026-12-17. References are not installed dependencies.
 SOURCES = [
@@ -32,14 +32,19 @@ def registry():
     provider=openvag.status()
     entries=[]
     for name,revision,capability,stage,dependency in SOURCES:
-        runtime=provider["status"] if name=="OpenVAG" else ("preview available" if stage=="format-compatible preview" else "not connected")
+        receipt = upstreams.status(name) if name in upstreams.REVISIONS and upstreams.REVISIONS[name] == revision else None
+        executed = bool(receipt and receipt["status"] == "operational — simulator verified")
+        runtime=receipt["status"] if receipt else (provider["status"] if name=="OpenVAG" else ("preview available" if stage=="format-compatible preview" else "not connected"))
+        if receipt and receipt["status"] != "not installed":
+            stage = "installed simulator adapter"
+            dependency = "No vehicle transport connected; synthetic acceptance reads only"
         validation=SIMULATOR_ACCEPTANCE.get(name)
         tested=validation is not None and validation["revision"]==revision
         entries.append({"name":name,"revision":revision,"source":"https://github.com/GO-AI-HQ/"+name+"/tree/"+revision,
                         "capability":capability,"integration":stage,"runtime":runtime,
-                        "dependency":dependency,"upstream_code_executed":False,
+                        "dependency":dependency,"upstream_code_executed":executed,"runtime_validation":receipt,
                         "simulator_validation":({"status":"passed in isolated CI","revision":revision,
                             "checks":validation["checks"],"evidence_url":ACCEPTANCE_RUN,
                             "vehicle_access":False,"private_records_used":False} if tested else {"status":"not validated"})})
     return {"repositories":entries,"openvag":provider,
-            "scope":"Pinned reference inventory; upstream_code_executed describes this runtime only. Simulator acceptance evidence is separate from installation and vehicle compatibility. Offline label preview is independently implemented for a limited plaintext format. All vehicle hardware commands disabled."}
+            "scope":"Installed simulator adapters execute pinned upstream code without vehicle access or private records. Their acceptance receipts are separate from vehicle evidence. Other repositories show their actual data or hardware dependencies; none imply a live scanner connection."}

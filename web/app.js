@@ -159,6 +159,7 @@ async function renderRepositories(){
    const e=node("article","","row"),a=node("a",r.name);
    a.href=r.source;a.target="_blank";a.rel="noopener noreferrer";
    e.append(a,node("div",r.integration+" · "+r.runtime,"tag"),node("p",r.capability),node("p","Dependency: "+r.dependency,"muted"),node("p","Pinned: "+r.revision.slice(0,12),"muted"));
+   if(r.runtime_validation?.checked_at)e.append(node("p","Runtime checked: "+r.runtime_validation.checked_at+" · "+(r.runtime_validation.verified_reads||[]).length+" fixed reads verified · no vehicle data","muted"));
    host.append(e);
   }
  }catch(err){host.textContent=err.message}
@@ -174,6 +175,11 @@ $("labelpreview").addEventListener("submit",async e=>{
  }catch(err){host.textContent=err.message}
 });
 renderRepositories();
+$("validateruntimes").addEventListener("click",async e=>{
+ const button=e.currentTarget;button.disabled=true;$("runtimemessage").textContent="Checking installed simulators…";
+ try{await api("/api/integrations/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});await renderRepositories();$("runtimemessage").textContent="Runtime checks completed. Results describe the simulators, not your car."}
+ catch(err){$("runtimemessage").textContent=err.message}finally{button.disabled=false}
+});
 
 let repairWork=null;
 const moneyCents=c=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(c/100);
@@ -227,9 +233,10 @@ renderRepair();
 function renderRockAuto(s){
  const form=$("rockautolookup");
  $("rockautostatus").replaceChildren(node("p",s.status,"tag"),node("p",s.price_status,"muted"),node("p",s.caution,"muted"));
+ if(s.last_checked_at)$("rockautostatus").append(node("p","Last request: "+s.last_checked_at+(s.last_success_at?" · last success: "+s.last_success_at:""),"muted"));
  const select=form.elements.part_number;select.replaceChildren();
  for(const part of s.part_numbers){const o=node("option",part);o.value=part;select.append(o)}
- form.querySelector("button").disabled=!s.status.startsWith("configured");
+ form.querySelector("button").disabled=!(s.automated_lookup_enabled??s.status.startsWith("configured"));
 }
 $("rockautolookup").addEventListener("submit",async e=>{
  e.preventDefault();const form=e.currentTarget,host=$("rockautoresults"),button=form.querySelector("button");

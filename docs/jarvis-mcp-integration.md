@@ -20,3 +20,6 @@ Run the API tests first. In production initialize MCP, list tools and invoke get
 
 ## Hosted runtime transport correction
 Hosted MCP uses an explicit in-process read dispatcher to the same read functions as the REST API. Blocking reads run in worker threads; the standalone stdio bridge retains its HTTP client. The bearer authentication gate and browser-origin rejection remain unchanged. Regression tests use real synthetic SQLite records and reject HTTP client creation during hosted calls. No production data is in these tests. This corrects the staging tool invocation timeout; verify a fresh tagged revision before promoting traffic.
+
+## Purchasing and care brief
+The existing get_correlated_diagnostics tool includes decision_brief with cached application-filtered supplier offers and images, full-cost quote comparisons, maintenance projections and actual integration execution receipts. No additional JARVIS tool names or write permissions are required. Price timestamps, missing charges and unverified supplier VIN fitment remain visible. A read does not trigger external refreshes or simulator execution. The deployment connection must point to the accepted current MECHANIC revision; the old v05-final tag lacks this extension.
