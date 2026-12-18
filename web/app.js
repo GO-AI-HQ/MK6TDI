@@ -148,3 +148,51 @@ $("labelpreview").addEventListener("submit",async e=>{
  }catch(err){host.textContent=err.message}
 });
 renderRepositories();
+
+let repairWork=null;
+const moneyCents=c=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(c/100);
+async function renderRepair(){
+ const host=$("repairplan");
+ try{
+  const d=await api("/api/repair");repairWork=d.work_order;
+  host.replaceChildren(node("p",repairWork.caution,"muted"),node("p",repairWork.catalog_applicability,"tag"));
+  for(const task of repairWork.tasks){
+   const e=node("article","","row");
+   e.append(node("div",task.priority,"tag"),node("strong",task.title),node("p",task.inspection),node("p","Validation: "+task.validation,"muted"),node("p","Evidence records: "+task.evidence_ids.join(", "),"muted"));
+   host.append(e);
+  }
+  for(const part of repairWork.parts){
+   const e=node("article","","row");e.append(node("strong",part.part),node("p",part.references.join(" · ")||"Confirm exact specification"),node("p",part.fitment,"muted"),node("p",part.condition));
+   for(const url of part.sources){const a=node("a","Reference ↗");a.href=url;a.target="_blank";a.rel="noopener noreferrer";e.append(a,document.createTextNode(" "))}
+   host.append(e);
+  }
+  host.append(node("h3","Supplier inquiry list"));
+  for(const s of repairWork.suppliers){const a=node("a",s.name+" — "+s.price_status);a.href=s.url;a.target="_blank";a.rel="noopener noreferrer";const p=node("p","");p.append(a,document.createTextNode(" · "+s.availability_status+(s.note?" · "+s.note:"")));host.append(p)}
+  host.append(node("h3","Labor overlap"),node("p",repairWork.labor_overlap.caution,"muted"));
+  const qhost=$("repairquotes");qhost.replaceChildren(node("p",d.quotes.caution,"muted"));
+  for(const [scope,quotes] of Object.entries(d.quotes.by_scope)){
+   qhost.append(node("h3",d.quotes.scope_labels[scope]));
+   for(const q of quotes){const e=node("article","","row");e.append(node("strong",q.supplier+" · "+moneyCents(q.cash_due_cents)),node("p",q.date+" · "+q.fitment+" · "+q.condition+" · "+q.availability),node("p","Conditional net after refund: "+moneyCents(q.net_if_full_stated_refund_cents)),node("p",q.potential_overlap_saving_cents===null?"Overlap not entered":"Labor difference: "+moneyCents(q.potential_overlap_saving_cents)+" ("+q.overlap_status+")"),node("p","Warranty: "+(q.warranty||"unknown")+" · "+q.source,"muted"),node("p",q.notes));qhost.append(e)}
+  }
+  for(const q of d.quotes.historical_unitemized){qhost.append(node("p","Historical, unitemized: "+q.title+" · "+(q.cost===null?"unknown":moneyCents(Math.round(q.cost*100)))+" · not directly comparable","muted"))}
+  const charts=await api("/api/charts"),form=$("repaircompare");
+  for(const key of ["before_id","after_id"]){const sel=form.elements[key];sel.replaceChildren();for(const chart of charts){const o=node("option",chart.date+" · "+chart.title);o.value=String(chart.id);sel.append(o)}}
+ }catch(err){host.textContent=err.message}
+}
+$("repairquote").elements.date.value=localDate();
+$("repairquote").addEventListener("submit",async e=>{
+ e.preventDefault();const form=e.currentTarget,p=Object.fromEntries(new FormData(form));
+ for(const k of Object.keys(p).filter(k=>k.endsWith("_cents"))){if(p[k]===""){if(k==="standalone_labor_cents"){p[k]=null;continue}return}p[k]=Math.round(Number(p[k])*100)}
+ p.overlap_confirmed_by_shop=p.overlap_confirmed_by_shop==="true";
+ try{const q=await api("/api/repair/quotes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(p)});$("repairquotemessage").textContent="Saved quote · cash due "+moneyCents(q.cash_due_cents);await renderRepair();await refresh()}catch(err){$("repairquotemessage").textContent=err.message}
+});
+$("workorderdownload").addEventListener("click",()=>{
+ if(!repairWork)return;
+ const lines=[repairWork.title,repairWork.caution,"",...repairWork.tasks.flatMap(t=>[t.priority+" — "+t.title,t.inspection,"Validation: "+t.validation,"Evidence: "+t.evidence_ids.join(", "),"References: "+t.references.join(" "),t.authorization,""]),"Candidate parts — confirm fitment:",...repairWork.parts.flatMap(p=>[p.part+": "+p.references.join(", "),p.fitment,p.condition,p.sources.join(" "),""]),repairWork.labor_overlap.caution];
+ const url=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/plain;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download="mechanic-proposed-work-order.txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+$("repaircompare").addEventListener("submit",async e=>{
+ e.preventDefault();const p=new URLSearchParams(new FormData(e.currentTarget)),host=$("repaircomparison");
+ try{const result=await api("/api/repair/compare?"+p.toString());host.replaceChildren(node("p",result.caution,"muted"));for(const c of result.channels)host.append(node("p",c.raw_label+": "+formatNumber(c.before_mean)+" → "+formatNumber(c.after_mean)+" (delta "+formatNumber(c.delta)+")"))}catch(err){host.textContent=err.message}
+});
+renderRepair();
