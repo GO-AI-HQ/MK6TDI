@@ -284,3 +284,47 @@ def test_performance_speed_and_boost_windows():
     assert analyze(b)["boost_steps"]["events"][0]["observed_catchup_seconds"]==1
     d=parse_chart("time;Channel 008: Transmission input speed (G182);Channel 008: Drive shaft 2 speed (G502);Gear selected by clutches : Value 1;Gear selected by clutches : Actual current or unselected\n0;1000;1000;6;6\n500;1000;968;6;6\n1000;1000;1000;6;6\n")
     assert analyze(d)["dsg_synchronization"]["gears"][0]["within_32_rpm"]==1
+
+def test_repair_quote_auth_and_accounting(client,monkeypatch):
+    p={"date":"2026-01-01","supplier":"Synthetic shop","scope":"combined","source":"Written fixture","parts_cents":100000,"labor_cents":80000,"shipping_cents":5000,"fees_cents":2000,"tax_cents":10000,"core_deposit_cents":20000,"potential_core_refund_cents":15000,"standalone_labor_cents":100000}
+    assert client.get("/api/repair").status_code==401
+    assert client.post("/api/repair/quotes",json=p).status_code==401
+    assert client.post("/api/repair/quotes",json=p,auth=auth,headers={"sec-fetch-site":"cross-site"}).status_code==403
+    assert client.post("/api/repair/quotes",json={**p,"potential_core_refund_cents":21000},auth=auth).status_code==422
+    r=client.post("/api/repair/quotes",json=p,auth=auth)
+    assert r.status_code==201
+    assert r.json()["cash_due_cents"]==217000
+    assert r.json()["net_if_full_stated_refund_cents"]==202000
+    assert r.json()["potential_overlap_saving_cents"]==20000
+    assert r.json()["overlap_status"]=="unconfirmed scenario"
+    assert client.post("/api/repair/quotes",json={**p,"scope":"dmf","supplier":"Different scope"},auth=auth).status_code==201
+    d=client.get("/api/repair",auth=auth).json()
+    assert len(d["quotes"]["by_scope"]["combined"])==1 and len(d["quotes"]["by_scope"]["dmf"])==1
+    assert d["work_order"]["parts"]==[]
+    assert client.get("/api/diagnostics",auth=auth).json()["repair_summary"]["catalog_applicability"]=="unverified controller applicability"
+    token="synthetic-test-token-"*3
+    monkeypatch.setenv("MECHANIC_READ_TOKEN",token)
+    assert client.get("/api/repair",headers={"X-Mechanic-Read-Token":token}).status_code==200
+    assert client.post("/api/repair/quotes",json=p,headers={"X-Mechanic-Read-Token":token}).status_code==401
+
+def test_repair_plan_gates_and_evidence():
+    from mechanic.repair import plan
+    fixture={"controller_identities":{"01":{"software_number":"03L997030X","confidence":"confirmed"},"02":{"hardware_number":"02ETEST","confidence":"confirmed"}},"components":[{"component":"DPF / EGR","priority":"P1","evidence":[{"record_id":"synthetic-1"}]}]}
+    p=plan(fixture)
+    assert len(p["tasks"])==1
+    assert p["tasks"][0]["evidence_ids"]==["synthetic-1"]
+    assert p["parts"] and all(s["price_status"]=="quote required" for s in p["suppliers"])
+    fixture["controller_identities"]["02"]["confidence"]="provisional"
+    assert plan(fixture)["parts"]==[]
+
+def test_repair_comparison_conditions(client):
+    ids=[]
+    for date,condition,value in [("2026-01-01","Warm idle",300),("2026-01-02","Warm idle",310),("2026-01-03","Under load",500)]:
+        raw=f"time;Fuel pressure control: High fuel pressure (actual)\n0;{value}\n500;{value}\n"
+        r=client.post("/api/charts",json={"date":date,"title":"Synthetic recording","condition":condition,"csv":raw},auth=auth)
+        assert r.status_code==201
+        ids.append(r.json()["id"])
+    q=lambda a,b:client.get(f"/api/repair/compare?before_id={a}&after_id={b}",auth=auth)
+    assert q(ids[0],ids[1]).json()["channels"][0]["delta"]==10
+    assert q(ids[0],ids[2]).status_code==422
+    assert q(ids[1],ids[0]).status_code==422

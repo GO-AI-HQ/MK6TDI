@@ -1,7 +1,8 @@
 import re
 from datetime import date
 from typing import Literal
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from mechanic.repair import RepairQuote, quote_totals
 
 class ControllerIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -37,6 +38,15 @@ class Record(BaseModel):
     cost: float | None = Field(default=None, ge=0, le=1000000)
     controller: ControllerIdentity | None = None
     fault_event: FaultEvent | None = None
+    repair_quote: RepairQuote | None = None
+
+    @model_validator(mode="after")
+    def check_repair_quote(self):
+        if self.repair_quote is not None:
+            if self.kind != "quote" or self.date != self.repair_quote.date:
+                raise ValueError("Itemized quote requires matching quote record kind and date")
+            self.cost = quote_totals(self.repair_quote)["cash_due_cents"]/100
+        return self
 
 CODE = re.compile(r"^(?:[PBCU][0-9A-F]{4}|[0-9]{5})$")
 # Original summaries, not copied manufacturer tables.
