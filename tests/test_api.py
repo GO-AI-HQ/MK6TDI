@@ -227,6 +227,22 @@ def test_repository_registry(client,monkeypatch):
     assert len({r["name"] for r in result["repositories"]})==10
     assert all(len(r["revision"])==40 and not r["upstream_code_executed"] for r in result["repositories"])
     assert result["openvag"]["status"]=="not configured"
+    validated={r["name"]:r for r in result["repositories"] if r["simulator_validation"]["status"]=="passed in isolated CI"}
+    assert set(validated)=={"obd-mcp-server","obd2-mcp"}
+    for row in validated.values():
+        evidence=row["simulator_validation"]
+        assert evidence["revision"]==row["revision"]
+        assert evidence["evidence_url"].startswith("https://github.com/GO-AI-HQ/MK6TDI/actions/runs/")
+        assert row["runtime"]=="not connected"
+        assert not evidence["vehicle_access"] and not evidence["private_records_used"]
+
+def test_simulator_acceptance_does_not_cover_different_revision(monkeypatch):
+    from mechanic import integrations
+    monkeypatch.setattr(integrations.openvag,"status",lambda:{"status":"not configured"})
+    monkeypatch.setattr(integrations,"SOURCES",[("obd2-mcp","0"*40,"Synthetic","reference only","Synthetic")])
+    row=integrations.registry()["repositories"][0]
+    assert row["simulator_validation"]["status"]=="not validated"
+    assert not row["upstream_code_executed"]
 
 def test_plaintext_label_preview(client,monkeypatch):
     data={"controller":"SYNTHETIC 001","source":"Synthetic test fixture","text":'; comment\n003,1,"Example, RPM",rpm\n003,2,Example pressure\n003,2,Conflicting label\nREDIRECT,other.lbl\n256,1,Invalid group\n003,0,Group title\n'}

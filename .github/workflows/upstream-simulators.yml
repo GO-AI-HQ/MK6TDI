@@ -1,0 +1,49 @@
+name: Upstream simulator acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/upstream-simulators.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python-obd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GO-AI-HQ/obd-mcp-server
+          ref: d317182138804af555214321bb57e9ec7139abfc
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install upstream locked environment
+        run: |
+          python -m pip install uv
+          uv sync --locked --no-dev
+      - name: Execute upstream synthetic stdio acceptance
+        run: uv run --no-sync python scripts/smoke_mcp.py --command "$PWD/.venv/bin/obd-mcp"
+  node-obd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: GO-AI-HQ/obd2-mcp
+          ref: fa378ac836adef077ff0b0cef63bb6f38d06168a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked compiler and simulator dependencies
+        # TypeScript 7 ships its platform compiler as an optional dependency.
+        # Installing serialport does not connect hardware; both checks below force mock mode.
+        run: npm ci --include=optional
+      - name: Execute upstream mock-vehicle read-only demo
+        run: |
+          npm run build
+          node dist/index.js --demo --summary
+      - name: Verify upstream MCP tool calls against the mock vehicle
+        run: node test/smoke.mjs

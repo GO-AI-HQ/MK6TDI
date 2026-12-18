@@ -236,6 +236,12 @@ $("rockautolookup").addEventListener("submit",async e=>{
  try{
   const d=await api("/api/repair/rockauto/lookup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(form)))});
   host.replaceChildren(node("p",d.status,"tag"),node("p",d.caution,"muted"));
+  if(d.status==="results"||d.status==="no results returned"){
+   $("rockautostatus").firstElementChild.textContent="Live catalog lookup responded in this session";
+   if(d.retrieved_at)host.append(node("p","Retrieved: "+d.retrieved_at,"muted"));
+  }else if(d.status==="unavailable"){
+   $("rockautostatus").firstElementChild.textContent="Latest catalog lookup unavailable";
+  }
   for(const r of d.listings){const entry=node("article","","row");entry.append(node("strong",r.manufacturer+" "+r.part_number),node("p",r.description),node("p","Price and stock unverified · "+r.fitment,"muted"));
    for(const url of [r.catalog_url,r.detail_url]){if(url){const a=node("a","Catalog reference ↗");a.href=url;a.target="_blank";a.rel="noopener noreferrer";entry.append(a,document.createTextNode(" "))}}
    host.append(entry);
