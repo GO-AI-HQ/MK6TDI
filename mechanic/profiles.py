@@ -47,6 +47,46 @@ DSG=[
  ch("dsg_k1_pressure","dsg",None,["Clutch K1 pressure","Clutch 1 pressure"],source=DSG_REF,unit_status="unknown"),
  ch("dsg_k2_pressure","dsg",None,["Clutch K2 pressure","Clutch 2 pressure"],source=DSG_REF,unit_status="unknown"),
 ]
+# Exact export labels; meanings are provisional unless independently verified.
+ENGINE.extend([
+ ch("rail_actual","fuel","bar",["Fuel pressure control: High fuel pressure (actual)","Main injection: High fuel pressure (actual)","Injection quantity: High fuel pressure (actual)"]),
+ ch("rail_requested","fuel","bar",["Fuel pressure control: High fuel pressure (specified)"]),
+ ch("rail_control","fuel","%",["Fuel pressure control: High fuel pressure control valve"]),
+ ch("injection_quantity","fuel","mg/stroke",["Injection quantity: Injection quantity"]),
+ ch("injection_start","fuel",None,["Main injection: Injection start (specified)"],unit_status="unknown"),
+ ch("injection_duration","fuel",None,["Main injection: Injection duration (specified)"],unit_status="unknown"),
+ ch("turbo_actuator_requested","boost","%",["Channel 034: Value 2"],"034.2","G581","https://wiki.ross-tech.com/wiki/index.php/18995/P2563/009571"),
+ ch("turbo_actuator_actual","boost","%",["Channel 034: Value 3"],"034.3","G581","https://wiki.ross-tech.com/wiki/index.php/18995/P2563/009571"),
+ ch("turbo_actuator_voltage","boost","V",["Channel 120: Value 4"],"120.4","G581"),
+ ch("boost_duty","boost","%",["Charge pressure control: Charge pressure control duty cycle"]),
+ ch("torque_limit_candidate","torque","Nm",["Injection quantity limitation I (torque limitation): Torque limitation"]),
+ ch("pedal_boost_context","torque",None,["Charge pressure control: Acceleration pedal position sensor 1 (G79)"],unit_status="unknown"),
+ ch("egt_pre_turbo","dpf","°C",["DPF Temperatures: Temperature prior turbo charger"]),
+ ch("egt_pre_dpf","dpf","°C",["DPF Temperatures: Temperature prior particle filter"]),
+ ch("egt_post_dpf","dpf","°C",["DPF Temperatures: Temperature after particle filter"]),
+ ch("regen_request_raw","dpf",None,["Diesel particle filter: Requested regenerations"],unit_status="unknown"),
+ ch("regen_distance_raw","dpf",None,["Diesel particle filter: Driven distance since regeneration"],unit_status="unknown"),
+ ch("regen_time_raw","dpf",None,["Diesel particle filter: Time elapsed since regeneration"],unit_status="unknown"),
+ ch("carbon_actual_raw","dpf",None,["Diesel particle filter: Particle filter carbon mass (actual)"],unit_status="unknown"),
+ ch("carbon_specified_raw","dpf",None,["Diesel particle filter: Particle filter carbon mass (specified)"],unit_status="unknown"),
+ ch("egr_duty","egr","%",["Exhaust gas recirculation (EGR): Exhaust gas recirculation duty cycle"]),
+ ch("intake_temperature","airflow","°C",["Temperatures: Intake air temperature (G72)"]),
+ ch("supply_voltage","electrical","V",["Glow plugs: Supply voltage (terminal 30)"]),
+ ch("glow_status_raw","electrical",None,["Glow plugs: Glow status"],unit_status="unknown"),
+ ch("pre_glow_period_raw","electrical",None,["Glow plugs: Pre-glow period"],unit_status="unknown"),
+])
+ENGINE[0]["aliases"].append("Channel 062: RPM")
+for cylinder in range(1,5):
+    ENGINE.append(ch("injector_correction_"+str(cylinder),"fuel","mg/stroke",
+        ["Idle stabilization (injection quantity deviation): Injection quantity deviation cylinder "+str(cylinder)],"013."+str(cylinder)))
+for d in DSG:
+    if d["id"]=="dsg_fluid_temperature":
+        d["aliases"].append("Dsg Temperature: Temperature transmission fluid")
+DSG.extend([
+ ch("dsg_gear_raw_1","dsg",None,["Gear selected by clutches : Value 1"],unit_status="unknown"),
+ ch("dsg_gear_raw_next","dsg",None,["Gear selected by clutches : Maybe next"],unit_status="unknown"),
+ ch("dsg_gear_raw_current","dsg",None,["Gear selected by clutches : Actual current or unselected"],unit_status="unknown"),
+])
 PROFILES={
  "cjaa": {"name":"CJAA / 2.0 TDI","module":"01","controller_target":"03L997030M / 9983","applicability":"target ECU; chart identity is not proof of controller identity","channels":ENGINE},
  "dq250": {"name":"DQ250 / 02E DSG","module":"02","controller_target":None,"applicability":"candidate gearbox; confirm transmission controller ID and software","channels":DSG},
@@ -84,7 +124,7 @@ def interpret(summary):
         if row["mapping"]:
             by_id.setdefault(row["mapping"]["id"],[]).append(row["raw_label"])
     pairs={}
-    for name,a,b in [("boost","boost_actual","boost_requested"),("egr_airflow","egr_actual","egr_requested")]:
+    for name,a,b in [("boost","boost_actual","boost_requested"),("egr_airflow","egr_actual","egr_requested"),("fuel_rail","rail_actual","rail_requested"),("turbo_actuator","turbo_actuator_actual","turbo_actuator_requested")]:
         if len(by_id.get(a,[]))==1 and len(by_id.get(b,[]))==1:
             ia,ib=labels.index(by_id[a][0]),labels.index(by_id[b][0])
             diffs=[r[ia]-r[ib] for r in summary["series"] if r[ia] is not None and r[ib] is not None]
