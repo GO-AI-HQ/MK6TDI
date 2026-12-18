@@ -8,8 +8,8 @@ SOURCES = [
  ("PyVCDS","45c95dc700a4aa2d46aefb6faf0a09bdb42d4a09","Plaintext label interpretation; TP2.0/KWP2000 reference","format-compatible preview","Authorized labels; no CLB decryption or direct vehicle access"),
  ("vag-tool","17a54b1ec729c098b0a2dc8ff7a958cb7381d058","TP2.0/KWP2000 and freeze-frame reference","reference only","Different engine target (BMN); compatible local CAN hardware and safety review"),
  ("mcd-diag-rs","3c4306121611e7baa78caecf4b89dd273719114b","ASAM-MCD conversion reference","blocked","Authorized database; applicability to KWP2000 must be established"),
- ("obd-mcp-server","d317182138804af555214321bb57e9ec7139abfc","Read-only diagnostic policy and simulator","reference only","Separate MCP dependency environment; upstream execution not yet tested"),
- ("obd2-mcp","fa378ac836adef077ff0b0cef63bb6f38d06168a","Standard OBD-II reports and mock vehicle","reference only","Node runtime; separate allowlisted mock test before local hardware"),
+ ("obd-mcp-server","d317182138804af555214321bb57e9ec7139abfc","Read-only diagnostic policy and simulator","reference only","Separate MCP dependency environment; simulator passed in isolated CI; runtime adapter pending"),
+ ("obd2-mcp","fa378ac836adef077ff0b0cef63bb6f38d06168a","Standard OBD-II reports and mock vehicle","reference only","Node runtime; mock and MCP acceptance passed in isolated CI; runtime adapter pending"),
  ("OBD2-mcp2","32a707b4fa3e6df75145da28a5b4933c8789af0d","Bluetooth serial OBD-II readout","blocked","Compatible ELM327 SPP hardware; OBDeleven compatibility not established"),
  ("obdium","d27529b1f35131c45f3955b92af00f69c82724b5","Desktop graphs, fault and readiness workflows","reference only","Separate desktop runtime; GPL obligations if code reused"),
  ("vagcan","81893f6c3d492ff670f7d0c9c7418cb46dfb4455","CAN diagnostic and virtual-car tooling","blocked","Compatible hardware, authorized database and simulator validation"),
@@ -33,7 +33,9 @@ def registry():
     entries=[]
     for name,revision,capability,stage,dependency in SOURCES:
         runtime=provider["status"] if name=="OpenVAG" else ("preview available" if stage=="format-compatible preview" else "not connected")
-        validation=SIMULATOR_ACCEPTANCE.get(name)\n        tested=validation is not None and validation["revision"]==revision\n        entries.append({"name":name,"revision":revision,"source":"https://github.com/GO-AI-HQ/"+name+"/tree/"+revision,
+        validation=SIMULATOR_ACCEPTANCE.get(name)
+        tested=validation is not None and validation["revision"]==revision
+        entries.append({"name":name,"revision":revision,"source":"https://github.com/GO-AI-HQ/"+name+"/tree/"+revision,
                         "capability":capability,"integration":stage,"runtime":runtime,
                         "dependency":dependency,"upstream_code_executed":False,
                         "simulator_validation":({"status":"passed in isolated CI","revision":revision,
