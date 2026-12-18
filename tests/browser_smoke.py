@@ -1,5 +1,6 @@
 """Browser acceptance against the disposable CI container; synthetic records only."""
 import httpx
+import os
 from playwright.sync_api import sync_playwright, expect
 
 BASE="http://127.0.0.1:18080"
@@ -12,11 +13,14 @@ with httpx.Client(base_url=BASE,auth=AUTH,timeout=10) as client:
         response.raise_for_status()
 
 with sync_playwright() as p:
-    browser=p.chromium.launch()
+    browser=p.chromium.launch(executable_path=os.getenv("MECHANIC_CHROMIUM") or None)
     page=browser.new_page(http_credentials={"username":AUTH[0],"password":AUTH[1]})
     errors=[]
     page.on("pageerror",lambda error:errors.append(str(error)))
     page.goto(BASE)
+    expect(page.locator("#partscatalog h2")).to_be_visible()
+    expect(page.locator("#evidenceworkspace")).not_to_have_attribute("open", "")
+    page.locator("#openevidence").click()
     expect(page.locator("#chartlist button")).to_have_count(2)
     expect(page.locator("#chartplot svg").first).to_be_visible()
     expect(page.locator("#chartplot svg path").first).to_have_attribute("d",__import__("re").compile(r"^M.+L"))

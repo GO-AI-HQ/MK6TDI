@@ -3,6 +3,7 @@ from datetime import date
 from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from mechanic.repair import RepairQuote, quote_totals
+from mechanic.vehicle import VehicleProfile
 
 class ControllerIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -25,7 +26,7 @@ class FaultEvent(BaseModel):
 
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    kind: Literal["scan", "telemetry", "maintenance", "quote", "fault", "chart"]
+    kind: Literal["scan", "telemetry", "maintenance", "quote", "fault", "chart", "vehicle", "catalog", "fitment"]
     date: date
     mileage: int | None = Field(default=None, ge=0, le=2000000)
     title: str = Field(min_length=1, max_length=160)
@@ -39,9 +40,14 @@ class Record(BaseModel):
     controller: ControllerIdentity | None = None
     fault_event: FaultEvent | None = None
     repair_quote: RepairQuote | None = None
+    vehicle_profile: VehicleProfile | None = None
 
     @model_validator(mode="after")
     def check_repair_quote(self):
+        if self.vehicle_profile is not None and self.kind != "vehicle":
+            raise ValueError("Vehicle profile requires a vehicle record")
+        if self.kind == "vehicle" and self.vehicle_profile is None:
+            raise ValueError("Vehicle record requires a structured profile")
         if self.repair_quote is not None:
             if self.kind != "quote" or self.date != self.repair_quote.date:
                 raise ValueError("Itemized quote requires matching quote record kind and date")

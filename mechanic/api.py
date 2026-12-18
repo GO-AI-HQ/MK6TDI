@@ -12,7 +12,7 @@ from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
-from mechanic import openvag, repair, rockauto
+from mechanic import openvag, repair, rockauto, procurement, vehicle
 from mechanic.integrations import registry
 from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
@@ -74,7 +74,7 @@ async def headers(request, call_next):
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' https://cascadegerman.com https://www.idparts.com https://www.fcpeuro.com https://www.europaparts.com https://teamvehicle.com https://assets.fcpeuro.com https://cdn.shopify.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
@@ -90,12 +90,18 @@ def js():
 def css():
     return FileResponse(STATIC / "style.css", media_type="text/css")
 
+@app.get("/catalog.js", dependencies=[Depends(authenticate)])
+def catalog_js():
+    return FileResponse(STATIC / "catalog.js", media_type="application/javascript")
+
 @app.get("/api/records", dependencies=[Depends(read_access)])
 def list_records():
     return records()
 
 @app.post("/api/records", status_code=201, dependencies=[Depends(authenticate)])
 def add_record(record: Record, request: Request):
+    if record.kind in ("vehicle", "catalog", "fitment"):
+        raise HTTPException(422, "Use the dedicated vehicle or procurement endpoint")
     if request.headers.get('content-type', '').split(';')[0].lower() != 'application/json':
         raise HTTPException(415, 'JSON required')
     if request.headers.get('sec-fetch-site') == 'cross-site':
@@ -239,6 +245,92 @@ async def rockauto_lookup(payload: RockAutoLookup, request: Request):
         return await rockauto.lookup(payload.part_number)
     except ValueError as exc:
         raise HTTPException(422,str(exc))
+
+
+def owner_json(request):
+    if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
+        raise HTTPException(415, "JSON required")
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(403, "Cross-site requests forbidden")
+
+
+def procurement_context():
+    rows = records()
+    diagnostic = correlate(rows)
+    return rows, diagnostic, vehicle.identity(rows, diagnostic)
+
+
+@app.get("/api/vehicle", dependencies=[Depends(read_access)])
+def vehicle_identity():
+    return procurement_context()[2]
+
+
+@app.put("/api/vehicle", dependencies=[Depends(authenticate)])
+async def save_vehicle_profile(payload: vehicle.VehicleProfile, request: Request):
+    owner_json(request)
+    existing = procurement_context()[2]
+    if existing["profile_saved"] and all(existing[key] == value for key, value in payload.model_dump().items()):
+        return existing
+    decoded = await vehicle.decode_identity(payload)
+    if decoded["status"] == "identity conflict; review needed":
+        raise HTTPException(422, "VIN basic identity conflicts with the saved vehicle; check year, make, model and fuel type")
+    save(Record(kind="vehicle", date=date.today(), title="Private vehicle profile",
+                confidence="confirmed", vehicle_profile=payload, notes=json.dumps(decoded)))
+    return vehicle_identity()
+
+
+@app.get("/api/procurement", dependencies=[Depends(read_access)])
+def procurement_catalog(family: str = "dmf"):
+    rows, diagnostic, profile = procurement_context()
+    try:
+        return procurement.catalog(rows, profile, diagnostic, family)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+class CatalogRefresh(BaseModel):
+    family: str = Field(default="dmf", min_length=1, max_length=10)
+
+
+@app.post("/api/procurement/refresh", dependencies=[Depends(authenticate)])
+async def refresh_procurement(payload: CatalogRefresh, request: Request):
+    owner_json(request)
+    rows, diagnostic, profile = procurement_context()
+    if not profile["catalog_supported"]:
+        raise HTTPException(422, "Resolve the vehicle engine/transmission profile before supplier requests")
+    try:
+        current = procurement.catalog(rows, profile, diagnostic, payload.family)
+        # A fresh snapshot is reusable; explicit UI refresh never silently fans out on every page load.
+        if current["offers"] and any(o["live"] for o in current["offers"]):
+            return {**current, "cache_used": True}
+        snapshot = await procurement.refresh(payload.family)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    saved = save(Record(kind="catalog", date=date.today(), title="Supplier offers: " + payload.family,
+                        notes=json.dumps(snapshot), confidence="confirmed"))
+    return {**procurement.catalog([saved, *rows], profile, diagnostic, payload.family), "cache_used": False}
+
+
+class FitmentConfirmation(BaseModel):
+    source_id: str = Field(min_length=1, max_length=60)
+    reference: str = Field(min_length=5, max_length=500)
+    confirmation_date: date
+
+
+@app.post("/api/procurement/fitment", dependencies=[Depends(authenticate)])
+def confirm_part_fitment(payload: FitmentConfirmation, request: Request):
+    owner_json(request)
+    rows, diagnostic, profile = procurement_context()
+    if not profile["vin"] or not profile["profile_saved"] or not profile["catalog_supported"]:
+        raise HTTPException(422, "Save the vehicle VIN and resolve its application first")
+    item = next((s for s in procurement.SOURCES if s["id"] == payload.source_id), None)
+    if not item or payload.confirmation_date > date.today():
+        raise HTTPException(422, "Choose a listed source and a valid confirmation date")
+    evidence = {"source_id": item["id"], "part_number": item["part_number"],
+                "vehicle_key": profile["vehicle_key"], "supplier": item["supplier"], "reference": payload.reference}
+    save(Record(kind="fitment", date=payload.confirmation_date, title="Supplier fitment confirmation",
+                notes=json.dumps(evidence), confidence="confirmed"))
+    return procurement.catalog(records(), profile, diagnostic, item["family"])
 
 def mcp_local_read(path):
     """Explicit internal read allowlist; never dispatch writes or arbitrary URLs.

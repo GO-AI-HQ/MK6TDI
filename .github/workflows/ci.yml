@@ -13,10 +13,13 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
       - run: node --check web/app.js
+      - run: node --check web/catalog.js
 
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
       - name: Container startup under restrictive source permissions
+        env:
+          MECHANIC_SCREENSHOT_DIR: ${{ runner.temp }}/mechanic-preview
         run: |
           chmod -R go-rwx mechanic web
           docker build -t mechanic-smoke .
@@ -26,8 +29,17 @@ jobs:
             if curl --fail --silent http://127.0.0.1:18080/api/health; then
               curl --fail --silent -u mechanic:synthetic-test-password http://127.0.0.1:18080/api/records
               python tests/browser_smoke.py
+              python tests/catalog_browser_smoke.py
               exit 0
             fi
             sleep 1
           done
           exit 1
+      - name: Save synthetic desktop and mobile previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mechanic-catalog-preview
+          path: ${{ runner.temp }}/mechanic-preview
+          if-no-files-found: ignore
+          retention-days: 3
