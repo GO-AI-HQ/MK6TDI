@@ -3,6 +3,7 @@ from mechanic.obdeleven import parse_chart
 from mechanic.core import FAULTS
 from mechanic.performance import analyze
 from collections import defaultdict
+from mechanic import scans, vehicle
 
 def correlate(records):
     # Historical evidence is not current ECU status. Invalid records are excluded.
@@ -37,6 +38,12 @@ def correlate(records):
     for r in sorted(usable,key=lambda r:(r["date"],r["id"]),reverse=True):
         if r.get("controller"):
             controllers.setdefault(r["controller"]["module"],{**ref(r),**r["controller"]})
+    profile=vehicle.identity(usable,{"controller_identities":controllers})
+    for r in usable:
+        capture=r.get("scan_capture") or {}
+        if r["kind"]=="scan" and capture.get("vehicle_key")==profile["vehicle_key"]:
+            for code in scans.decode_codes(r.get("notes","")):
+                faults[code["code"]].append(r)
     event_groups=defaultdict(list)
     for r in usable:
         ev=r.get("fault_event")
@@ -46,7 +53,7 @@ def correlate(records):
                      "caution":"Shared recorded mileage, not proof of simultaneous timestamps or common cause."}
                     for km,events in sorted(event_groups.items()) if len({e["module"] for e in events})>=2]
     def dtc(code):
-        return [{"type":"historical fault record","code":code,**ref(r),"fault_event":r.get("fault_event")} for r in faults.get(code,[])]
+        return [{"type":"imported scan code; fault status unverified" if r.get("scan_capture") else "historical fault record","code":code,**ref(r),"fault_event":r.get("fault_event")} for r in faults.get(code,[])]
     def signals(profile,keys):
         out=[]
         seen=set()

@@ -7,12 +7,12 @@ from contextlib import closing, asynccontextmanager
 import httpx
 from fastapi import FastAPI, Depends, HTTPException, Request, Header
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, HTMLResponse
 from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
-from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance, upstreams, label_bundle, offline
+from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance, upstreams, label_bundle, offline, scans, shop_brief
 from mechanic.integrations import registry
 from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
@@ -100,13 +100,17 @@ def catalog_js():
 def workbench_js():
     return FileResponse(STATIC / "workbench.js", media_type="application/javascript")
 
+@app.get("/brief.js", dependencies=[Depends(authenticate)])
+def shop_brief_js():
+    return FileResponse(STATIC / "brief.js", media_type="application/javascript")
+
 @app.get("/api/records", dependencies=[Depends(read_access)])
 def list_records():
     return records()
 
 @app.post("/api/records", status_code=201, dependencies=[Depends(authenticate)])
 def add_record(record: Record, request: Request):
-    if record.kind in ("vehicle", "catalog", "fitment", "costquote") or record.service_event is not None:
+    if record.kind in ("vehicle", "catalog", "fitment", "costquote") or record.service_event is not None or record.scan_capture is not None:
         raise HTTPException(422, "Use the dedicated vehicle or procurement endpoint")
     if request.headers.get('content-type', '').split(';')[0].lower() != 'application/json':
         raise HTTPException(415, 'JSON required')
@@ -308,6 +312,39 @@ def procurement_context():
     rows = records()
     diagnostic = correlate(rows)
     return rows, diagnostic, vehicle.identity(rows, diagnostic)
+
+
+@app.get("/api/repair/brief", dependencies=[Depends(read_access)])
+def workshop_brief():
+    rows,diagnostic,profile=procurement_context()
+    return shop_brief.build(rows,profile,diagnostic)
+
+
+@app.get("/api/repair/brief.txt", dependencies=[Depends(read_access)])
+def workshop_brief_text():
+    return PlainTextResponse(shop_brief.text(workshop_brief()),headers={"Content-Disposition":'attachment; filename="mechanic-workshop-request.txt"'})
+
+
+@app.get("/api/repair/brief.html", dependencies=[Depends(read_access)])
+def workshop_brief_html():
+    return HTMLResponse(shop_brief.html(workshop_brief()),headers={"Content-Disposition":'attachment; filename="mechanic-workshop-request.html"'})
+
+
+@app.post("/api/scans", dependencies=[Depends(authenticate)],status_code=201)
+def import_scan_report(payload: scans.ScanInput,request:Request):
+    owner_json(request)
+    rows,diagnostic,profile=procurement_context()
+    if not profile["vin"] or not profile["profile_saved"] or not profile["catalog_supported"]:
+        raise HTTPException(422,"Save and resolve the vehicle profile before importing a scan report")
+    import re
+    vins=set(re.findall(r"\bVIN\s*[:=]\s*([A-HJ-NPR-Z0-9]{17})\b",payload.text.upper()))
+    if any(vin!=profile["vin"] for vin in vins):
+        raise HTTPException(422,"The report VIN differs from the saved vehicle")
+    capture=scans.ScanCapture(source=payload.source,captured_on=payload.captured_on,vehicle_key=profile["vehicle_key"])
+    existing=next((r for r in rows if r.get("confidence")!="invalid" and r.get("scan_capture")==capture.model_dump(mode="json") and r.get("notes")==payload.text and r.get("mileage")==payload.mileage),None)
+    result=existing or save(Record(kind="scan",date=payload.captured_on,mileage=payload.mileage,title=payload.source+" scan report",notes=payload.text,confidence="provisional",scan_capture=capture))
+    return {"record_id":str(result["id"]),"duplicate":existing is not None,"codes":scans.decode_codes(payload.text),
+            "notice":"Report saved. Extracted codes are not confirmed component failures or proof of current fault status."}
 
 
 @app.get("/api/vehicle", dependencies=[Depends(read_access)])
