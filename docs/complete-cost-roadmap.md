@@ -25,3 +25,5 @@ The mileage goal has a fixed starting odometer, so a later reading does not move
 - The decision brief is downloaded by the owner in the browser. It masks the VIN and is never emailed automatically.
 
 Synthetic tests cover total-cost reversals, unknowns, refund handling, validity, scope/destination isolation, superseded observations, owner/read-only boundaries, recorded versus reported history, DPF state, timing-belt uncertainty, calendar arithmetic, goal stability and browser quote/service/download flows. No customer costs, VIN, ZIP or service assertions are in source.
+
+Legacy maintenance ledger statements remain visible above the care roadmap and in the decision brief, including their confidence, notes and record IDs. Their date and mileage fields are not promoted to verified completion anchors, and their current-vehicle binding remains unverified. The existing JARVIS bridge receives a bounded summary through the maintained projection-note field, so a zero structured-history count cannot silently hide reported prior work. Original private records are unchanged.

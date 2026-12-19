@@ -71,6 +71,13 @@ function careEntry(item){const e=node("div","","care-row");e.append(node("strong
 function renderCare(plan){
  if(!plan)return;
  $("caregoal").textContent="Last recorded: "+(plan.current_mileage===null?"unknown mileage":plan.current_mileage.toLocaleString()+" mi")+" · goal: another "+plan.additional_miles_goal.toLocaleString()+" mi"+(plan.target_mileage===null?" · save the profile to fix the starting mileage":" · target odometer "+plan.target_mileage.toLocaleString()+" mi from baseline "+plan.baseline_mileage.toLocaleString()+" mi");
+ const saved=$("carelegacy");saved.replaceChildren();
+ if(plan.unclassified_history?.length){
+  saved.append(node("p",plan.unclassified_history.length+" existing service "+(plan.unclassified_history.length===1?"statement needs":"statements need")+" date, mileage and vehicle verification. Review these before scheduling repeat work.","muted"));
+  const detail=node("details","","catalog-explanation");detail.append(node("summary","Previously reported work in your ledger ("+plan.unclassified_history.length+")"));
+  for(const record of plan.unclassified_history){const entry=node("div","","care-row");entry.append(node("strong",record.title),node("p","Record "+record.record_id+" · ledger date "+record.date+" · "+record.confidence,"muted"),node("p",record.notes||"No further notes recorded.","muted"),node("p",record.date_role+". Not used to calculate a due date.","muted"));detail.append(entry)}
+  saved.append(detail);
+ }
  if(!plan.supported){$("carebuckets").replaceChildren(node("p","Resolve the vehicle application before using this interval plan.","muted"));$("careitems").replaceChildren();$("caremilestones").replaceChildren();$("servicehistory").querySelector("button").disabled=true;return}
  $("servicehistory").querySelector("button").disabled=!workbenchData?.vehicle?.vin||!workbenchData?.vehicle?.profile_saved;
  const groups={"Review now":[],"Plan next":[],"Monitor":[]};
@@ -94,7 +101,6 @@ function renderCare(plan){
   detail.append(node("p",last?"Last documented: "+last.completed_on+" · "+(last.mileage===null?"mileage unknown":last.mileage.toLocaleString()+" mi")+" · "+last.reference:"No documented service anchor.","muted"));
   if(item.latest_reported&&!last)detail.append(node("p","Reported history: "+item.latest_reported.completed_on+" · "+item.latest_reported.reference+". Not used to establish a documented due date.","muted"));
   detail.append(node("p",item.basis,"muted"),catalogLink(item.source,"Factory reference ↗"));itemHost.append(detail)}
- if(plan.unclassified_history.length){const d=node("details","","care-service");d.append(node("summary","Unclassified maintenance records ("+plan.unclassified_history.length+")"));for(const r of plan.unclassified_history)d.append(node("p",r.date+" · "+r.title+" · record "+r.record_id,"muted"));itemHost.append(d)}
  const future=$("caremilestones");future.replaceChildren(node("h3","Mileage projections"));
  if(!plan.milestones.length)future.append(node("p","Document service anchors to populate future mileage milestones.","muted"));
  else for(const m of plan.milestones)future.append(node("p",m.mileage.toLocaleString()+" mi · "+m.label+" · "+m.basis,"muted"));
@@ -130,6 +136,7 @@ $("decisionbrief").addEventListener("click",()=>{
  const lines=["MECHANIC — decision brief",[v.year,v.make,v.model,v.engine_code,v.transmission].join(" "),"VIN ending "+(v.vin?v.vin.slice(-6):"not recorded"),"No purchase or repair authorization.","","DIAGNOSTIC NEXT STEPS",...d.work_order.tasks.flatMap(t=>[t.title,t.inspection,"Evidence: "+t.evidence_ids.join(", "),""]),"COST OBSERVATIONS"];
  for(const q of c?.quotes||[])lines.push(q.supplier+(q.shop?" / "+q.shop:"")+" — "+q.scope+" — ZIP "+q.destination_zip,"Cash due: "+costMoney(q.cash_due_cents)+"; known subtotal: "+costMoney(q.known_subtotal_cents),"Missing: "+q.missing_components.join(", "),"Checks: "+q.review_gates.join("; "),"Reference: "+q.reference+"; observed "+q.observed_on,"");
  lines.push("MAINTENANCE PLAN",p?.projection_note||"");for(const i of p?.items||[])lines.push(i.label+": "+i.status+(i.due_mileage!==null?"; next mileage "+i.due_mileage:"")+(i.due_date?"; next date "+i.due_date:""));
+ for(const r of p?.unclassified_history||[])lines.push("Legacy service statement: "+r.title+"; record "+r.record_id,"Ledger date: "+r.date+"; completion timing unverified.",r.notes||"");
  const url=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/plain;charset=utf-8"})),a=node("a","");a.href=url;a.download="mechanic-decision-brief.txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 costScope();if(typeof catalogData!=="undefined"&&catalogData)renderWorkbench(catalogData);

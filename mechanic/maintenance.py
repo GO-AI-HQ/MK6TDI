@@ -62,7 +62,10 @@ def roadmap(rows, vehicle, diagnostic, today=None):
         if row.get("kind") != "maintenance" or row.get("confidence") == "invalid":
             continue
         if not row.get("service_event"):
-            unclassified.append({"record_id": row["id"], "date": row["date"], "title": row["title"], "mileage": row.get("mileage")})
+            unclassified.append({"record_id": row["id"], "date": row["date"], "title": row["title"], "mileage": row.get("mileage"),
+                "confidence": row.get("confidence", "unverified"), "notes": row.get("notes", "")[:1000],
+                "date_role": "Unclassified ledger date; not a verified service-completion date",
+                "vehicle_binding": "not recorded", "used_as_service_anchor": False})
             continue
         try:
             event = ServiceEvent.model_validate(row["service_event"])
@@ -137,10 +140,21 @@ def roadmap(rows, vehicle, diagnostic, today=None):
                     break
                 planned += step
     priorities = repair.plan(diagnostic)["tasks"]
+    projection_note = "The factory card covers the USA 2013 Jetta TDI through 130,000 mi. Later cycles are planning projections; confirm the current VIN-specific schedule with the servicing shop. Missing history is not proof a service is overdue. This plan does not determine roadworthiness."
+    if unclassified:
+        # The existing JARVIS bridge already preserves this plan note. Keep
+        # legacy statements visible without inventing completion dates or
+        # promoting a recording date/mileage into an interval anchor.
+        refs = [str(r["title"])[:160] + " (record " + str(r["record_id"]) + "; " + r["confidence"] + "): " + " ".join(r["notes"].split())[:200] for r in unclassified[:8]]
+        projection_note += " There are " + str(len(unclassified)) + " legacy maintenance records: " + "; ".join(refs) + ". These are unclassified statements, not verified completion anchors. Their ledger dates/mileages and current-vehicle applicability need review. A zero structured-history count does not mean no past work was reported."
+        if len(unclassified) > 8:
+            projection_note += " Additional legacy entries are available in MECHANIC."
     return {"items": items, "service_types": [{"id": key, "label": value["label"]} for key, value in SERVICES.items()] + [{"id": "dpf_replacement", "label": "DPF replacement"}],
             "diagnostic_priorities": priorities, "history": sorted(events, key=lambda e: (e["completed_on"], e["record_id"]), reverse=True),
-            "unclassified_history": unclassified, "current_mileage": current, "baseline_mileage": baseline,
+            "unclassified_history": unclassified, "history_summary": {"structured_entry_count": len(events), "unclassified_entry_count": len(unclassified),
+                "documented_anchor_count": sum(e["evidence_quality"] == "documented" and e["record_confidence"] == "confirmed" for e in events)},
+            "current_mileage": current, "baseline_mileage": baseline,
             "target_mileage": target, "additional_miles_goal": vehicle["additional_miles_goal"],
             "milestones": sorted(milestones, key=lambda m: (m["mileage"], m["label"])),
             "source": SOURCE, "supported": vehicle["catalog_supported"],
-            "projection_note": "The factory card covers the USA 2013 Jetta TDI through 130,000 mi. Later cycles are planning projections; confirm the current VIN-specific schedule with the servicing shop. Missing history is not proof a service is overdue. This plan does not determine roadworthiness."}
+            "projection_note": projection_note}
