@@ -1,5 +1,7 @@
 # Runtime activation and JARVIS decision brief
 
+The original two-server activation below is now extended by [offline repository activation](offline-repository-activation.md): a third MCP simulator, six isolated offline workers, and an actual OpenVAG API/schema check. That document defines the enabled subsets and remaining data/licence limits. Live scanner access remains parked.
+
 The container installs two exact upstream revisions in separate environments:
 
 | Repository | Revision | Runtime mode |

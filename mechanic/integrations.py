@@ -1,5 +1,5 @@
 """Pinned upstream capability registry. No automatic installation or vehicle access."""
-from mechanic import openvag, upstreams
+from mechanic import openvag, upstreams, offline
 
 # Revisions reviewed 2026-12-17. References are not installed dependencies.
 SOURCES = [
@@ -32,19 +32,21 @@ def registry():
     provider=openvag.status()
     entries=[]
     for name,revision,capability,stage,dependency in SOURCES:
-        receipt = upstreams.status(name) if name in upstreams.REVISIONS and upstreams.REVISIONS[name] == revision else None
-        executed = bool(receipt and receipt["status"] == "operational — simulator verified")
+        receipt = upstreams.status(name) if name in upstreams.REVISIONS and upstreams.REVISIONS[name] == revision else (offline.status(name) if name in offline.REVISIONS and offline.REVISIONS[name] == revision else None)
+        executed = bool(receipt and (receipt["status"] == "operational — simulator verified" or receipt.get("passed") is True))
         runtime=receipt["status"] if receipt else (provider["status"] if name=="OpenVAG" else ("preview available" if stage=="format-compatible preview" else "not connected"))
         if receipt and receipt["status"] != "not installed":
-            stage = "installed simulator adapter"
-            dependency = "No vehicle transport connected; synthetic acceptance reads only"
+            stage = "installed simulator adapter" if name in upstreams.REVISIONS else "installed offline subset"
+            dependency = offline.SCOPES[name] if name in offline.SCOPES else "No vehicle transport connected; synthetic acceptance reads only"
         validation=SIMULATOR_ACCEPTANCE.get(name)
         tested=validation is not None and validation["revision"]==revision
         entries.append({"name":name,"revision":revision,"source":"https://github.com/GO-AI-HQ/"+name+"/tree/"+revision,
                         "capability":capability,"integration":stage,"runtime":runtime,
                         "dependency":dependency,"upstream_code_executed":executed,"runtime_validation":receipt,
-                        "simulator_validation":({"status":"passed in isolated CI","revision":revision,
+                        "offline_example":offline.EXAMPLES.get(name) if name != "OpenVAG" else None,
+                        "full_application_active":False if name in offline.REVISIONS else None,
+                        "simulator_validation":({"status":"passed in current runtime","revision":revision,"checks":receipt["verified_reads"],"checked_at":receipt["checked_at"],"vehicle_access":False,"private_records_used":False} if receipt and receipt["status"] == "operational — simulator verified" else {"status":"passed in isolated CI","revision":revision,
                             "checks":validation["checks"],"evidence_url":ACCEPTANCE_RUN,
                             "vehicle_access":False,"private_records_used":False} if tested else {"status":"not validated"})})
     return {"repositories":entries,"openvag":provider,
-            "scope":"Installed simulator adapters execute pinned upstream code without vehicle access or private records. Their acceptance receipts are separate from vehicle evidence. Other repositories show their actual data or hardware dependencies; none imply a live scanner connection."}
+            "scope":"This build supports three explicit MCP simulators and six offline workers. Actual installation and checks are shown below. Offline subsets do not activate complete desktop or hardware applications. OpenVAG code readiness is separate from reference corpus availability. Previews never enter vehicle evidence. Live scanner access is parked."}

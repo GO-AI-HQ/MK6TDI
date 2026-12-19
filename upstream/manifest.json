@@ -1,4 +1,12 @@
 {
   "obd-mcp-server": "d317182138804af555214321bb57e9ec7139abfc",
-  "obd2-mcp": "fa378ac836adef077ff0b0cef63bb6f38d06168a"
+  "obd2-mcp": "fa378ac836adef077ff0b0cef63bb6f38d06168a",
+  "OpenVAG": "407d5e042cf46d55087ed4ae4e056605f2b04f08",
+  "vag-blocks": "dd08cd0701b2b9319b40fb3c5005549bc392eda2",
+  "PyVCDS": "45c95dc700a4aa2d46aefb6faf0a09bdb42d4a09",
+  "vag-tool": "17a54b1ec729c098b0a2dc8ff7a958cb7381d058",
+  "mcd-diag-rs": "3c4306121611e7baa78caecf4b89dd273719114b",
+  "OBD2-mcp2": "32a707b4fa3e6df75145da28a5b4933c8789af0d",
+  "obdium": "d27529b1f35131c45f3955b92af00f69c82724b5",
+  "vagcan": "81893f6c3d492ff670f7d0c9c7418cb46dfb4455"
 }

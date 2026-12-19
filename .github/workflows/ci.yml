@@ -30,6 +30,7 @@ jobs:
             if curl --fail --silent http://127.0.0.1:18080/api/health; then
               curl --fail --silent -u mechanic:synthetic-test-password http://127.0.0.1:18080/api/records
               python tests/upstream_runtime_smoke.py
+              python tests/repository_browser_smoke.py
               python tests/browser_smoke.py
               python tests/catalog_browser_smoke.py
               python tests/workbench_browser_smoke.py

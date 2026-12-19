@@ -12,7 +12,7 @@ from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
-from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance, upstreams, label_bundle
+from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance, upstreams, label_bundle, offline
 from mechanic.integrations import registry
 from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
@@ -27,6 +27,7 @@ async def lifespan(app):
     set_local_reader(mcp_local_read)
     try:
         await upstreams.validate()
+        await offline.validate()
         async with mcp.session_manager.run():
             yield
     finally:
@@ -219,7 +220,22 @@ def repository_registry():
 async def validate_runtime_adapters(request: Request):
     owner_json(request)
     await upstreams.validate()
+    await offline.validate()
     return registry()
+
+@app.post("/api/integrations/offline/{repository}", dependencies=[Depends(authenticate)])
+async def offline_repository_preview(repository: str, request: Request):
+    owner_json(request)
+    raw=bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw)>65000:
+            raise HTTPException(status_code=413, detail="Offline input exceeds 60 KB")
+    try:
+        data=json.loads(raw)
+        return await offline.run(repository,data)
+    except (ValueError, TypeError, KeyError, TimeoutError):
+        raise HTTPException(status_code=422, detail="Offline input could not be decoded. Check the example, supported format and worker status.") from None
 
 class LabelPreview(BaseModel):
     controller: str = Field(min_length=3,max_length=80)
