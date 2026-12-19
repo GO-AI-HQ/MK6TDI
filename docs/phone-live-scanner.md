@@ -1,6 +1,6 @@
 # Phone-to-cloud scanner connection
 
-Status: architecture proposal. No live OBDeleven transport or phone collector is deployed. The existing OBDeleven CSV import remains the working vehicle-data path.
+Status: parked pending a supported scanner interface; retained as a future architecture proposal. No live OBDeleven transport or phone collector is deployed. The existing OBDeleven CSV import remains the working vehicle-data path.
 
 A shared Wi-Fi network is not needed. The scanner communicates locally with an Android phone over Bluetooth. A phone collector sends decoded observations to MECHANIC over authenticated HTTPS using mobile data, including 5G. JARVIS reads the cloud observations; it does not open a Bluetooth connection from Cloud Run.
 

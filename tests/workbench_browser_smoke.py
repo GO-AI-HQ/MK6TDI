@@ -36,6 +36,7 @@ for ident, source_id, shipping in [(3, "cascade-luk", 1000), (4, "teamvehicle-lu
 event = maintenance.ServiceEvent(item="dsg_service", completed_on=TODAY-timedelta(days=100), mileage=200000,
     reference="Synthetic old service invoice", evidence_quality="documented", vehicle_key=v["vehicle_key"])
 rows.append({"id": 5, "date": event.completed_on.isoformat(), "kind": "maintenance", "title": "DSG service", "confidence": "confirmed", "service_event": event.model_dump(mode="json")})
+rows.append({"id": 6, "date": TODAY.isoformat(), "kind": "maintenance", "title": "Synthetic reported timing belt work", "confidence": "provisional", "notes": "Replacement reported; actual completion date and mileage unknown."})
 counter = 10
 
 
@@ -76,6 +77,11 @@ with sync_playwright() as p:
     expect(page.locator("#costcomparisons")).to_contain_text("Missing: Shipping")
     expect(page.locator("#caregoal")).to_contain_text("492,000")
     expect(page.locator("#carebuckets")).to_contain_text("due for review")
+    expect(page.locator("#carelegacy")).to_contain_text("1 existing service statement needs")
+    page.locator("#carelegacy summary").click()
+    expect(page.locator("#carelegacy")).to_contain_text("Synthetic reported timing belt work")
+    expect(page.locator("#carelegacy")).to_contain_text("completion date and mileage unknown")
+    page.locator("#carelegacy summary").click()
     page.locator('[data-source-id="cascade-luk"] .secondary-button').click()
     expect(page.locator('#costquote [name="unit_price_cents"]')).to_have_value("400.00")
     page.locator('#costquote [name="unit_price_cents"]').fill("")
