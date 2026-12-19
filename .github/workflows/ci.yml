@@ -15,6 +15,7 @@ jobs:
       - run: node --check web/app.js
       - run: node --check web/catalog.js
       - run: node --check web/workbench.js
+      - run: node --check web/brief.js
 
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
@@ -34,6 +35,7 @@ jobs:
               python tests/browser_smoke.py
               python tests/catalog_browser_smoke.py
               python tests/workbench_browser_smoke.py
+              python tests/shop_brief_browser_smoke.py
               exit 0
             fi
             sleep 1

@@ -6,6 +6,7 @@ from mechanic.repair import RepairQuote, quote_totals
 from mechanic.vehicle import VehicleProfile
 from mechanic.costing import CostQuote
 from mechanic.maintenance import ServiceEvent
+from mechanic.scans import ScanCapture, decode_codes
 
 class ControllerIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -45,9 +46,12 @@ class Record(BaseModel):
     vehicle_profile: VehicleProfile | None = None
     cost_quote: CostQuote | None = None
     service_event: ServiceEvent | None = None
+    scan_capture: ScanCapture | None = None
 
     @model_validator(mode="after")
     def check_repair_quote(self):
+        if self.scan_capture is not None and (self.kind!="scan" or self.date!=self.scan_capture.captured_on):
+            raise ValueError("Scan capture requires matching scan kind and date")
         if self.cost_quote is not None and (self.kind != "costquote" or self.date != self.cost_quote.observed_on):
             raise ValueError("Cost quote requires matching record kind and date")
         if self.kind == "costquote" and self.cost_quote is None:
@@ -80,8 +84,8 @@ def normalize_code(code: str) -> str:
     return code
 
 def extract_codes(raw: str) -> list[str]:
-    # SAE codes only: five-digit numbers in scan text may be mileage or other values.
-    return sorted(set(re.findall(r"(?<![A-Z0-9])[PBCU][0-9A-F]{4}(?![A-Z0-9])", raw.upper())))
+    # Numeric codes require an explicit DTC field so mileage is not a fault.
+    return [item["code"] for item in decode_codes(raw)]
 
 def assess(records: list[dict]) -> list[dict]:
     codes = set()

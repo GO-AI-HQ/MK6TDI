@@ -1,0 +1,11 @@
+# Repair decision MVP
+
+The first release uses the vehicle's stored evidence, supported plaintext scans, reviewed supplier pages and itemized quotes. It does not wait for OpenVAG, proprietary controller datasets or a direct scanner connection.
+
+The main page now exposes a mechanic-ready request with up to three evidence-linked inspection priorities, current reported scan codes, candidate parts/suppliers and separate delivered/installed cost observations. Downloads are available as text or printable HTML. Original observations, dates and uncertainty remain visible. Stale item prices become unknown; incomplete totals stay unknown. Price is compared within application, scope and condition; no component is declared failed by its fault code alone. A shortlist never authorizes a purchase or repair.
+
+Owner-only POST /api/scans imports a supplied plaintext report as one provisional record bound to the saved vehicle identity. It preserves original text, supports SAE codes with VAG subtypes, recognizes explicitly labelled numeric DTC fields, rejects an explicit mismatching VIN/future date, and deduplicates identical imports. Fault status is unverified. No codes extracted does not prove a complete scan, cleared faults or a healthy car. Earlier evidence remains in the ledger. These codes feed existing diagnostic correlation and JARVIS's existing eleven-tool read contract; no scanner access or vehicle writes are added.
+
+GET /api/repair/brief, .txt and .html read existing records only. They never fetch suppliers or save diagnoses. Portable briefs redact full VINs and HTML-escape user content. The owner-triggered shortlist refresh uses existing reviewed suppliers and caching. The existing economy/OE/genuine catalog, image display, fitment confirmations and complete-cost comparison remain available for deeper review.
+
+The practical workflow is: import a full report, review the evidence-linked working assessment, have the shop verify the specific mechanical/emissions findings, confirm exact supplier fitment, compare the complete written bill, then authorize the selected repair. This personal deployment is not a claim of commercial licensing clearance for every fork; the previously documented distribution limits remain.
