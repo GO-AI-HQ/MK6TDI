@@ -48,7 +48,9 @@ def status():
         elif os.getenv("OPENVAG_URL"):
             out["mode"]="http"
             counts=_remote("/api/v1/stats")
-            out.update(status="available" if counts else "unavailable", counts=counts)
+            if not isinstance(counts,dict) or any(type(counts.get(t)) is not int or counts[t]<0 for t in TABLES):
+                raise ValueError("Invalid OpenVAG coverage counts")
+            out.update(status="available" if counts["dtc_codes"] and counts["dtc_variants"] else "empty dataset", counts=counts)
     except (sqlite3.Error, OSError, httpx.HTTPError, ValueError):
         out["status"]="unavailable"
     return out

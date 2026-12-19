@@ -159,7 +159,18 @@ async function renderRepositories(){
    const e=node("article","","row"),a=node("a",r.name);
    a.href=r.source;a.target="_blank";a.rel="noopener noreferrer";
    e.append(a,node("div",r.integration+" · "+r.runtime,"tag"),node("p",r.capability),node("p","Dependency: "+r.dependency,"muted"),node("p","Pinned: "+r.revision.slice(0,12),"muted"));
-   if(r.runtime_validation?.checked_at)e.append(node("p","Runtime checked: "+r.runtime_validation.checked_at+" · "+(r.runtime_validation.verified_reads||[]).length+" fixed reads verified · no vehicle data","muted"));
+   if(r.runtime_validation?.checked_at)e.append(node("p","Runtime checked: "+r.runtime_validation.checked_at+" · "+(r.runtime_validation.verified_reads?.length||r.runtime_validation.checks?.length||0)+" checks · no vehicle data","muted"));
+   if(r.offline_example){
+    const details=node("details"),summary=node("summary","Open offline tool"),form=node("form"),label=node("label","Input (synthetic example; replace only with data you are authorized to use)"),input=node("textarea"),button=node("button","Run offline preview"),output=node("div");
+    input.value=JSON.stringify(r.offline_example,null,2);input.rows=8;input.maxLength=60000;input.required=true;
+    label.append(input);form.append(label,button);details.append(summary,node("p",r.dependency,"muted"),form,output);
+    form.addEventListener("submit",async event=>{
+     event.preventDefault();button.disabled=true;output.replaceChildren(node("p","Running offline preview…"));
+     try{const value=JSON.parse(input.value),result=await api("/api/integrations/offline/"+encodeURIComponent(r.name),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(value)});output.replaceChildren(node("p",result.notice,"muted"),node("pre",JSON.stringify(result.result,null,2)));}
+     catch(error){output.replaceChildren(node("p",error.message));}finally{button.disabled=false;}
+    });
+    e.append(details);
+   }
    host.append(e);
   }
  }catch(err){host.textContent=err.message}
@@ -193,8 +204,8 @@ $("labeldownload").addEventListener("click",async e=>{
 });
 showLabelBundle();
 $("validateruntimes").addEventListener("click",async e=>{
- const button=e.currentTarget;button.disabled=true;$("runtimemessage").textContent="Checking installed simulators…";
- try{await api("/api/integrations/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});await renderRepositories();$("runtimemessage").textContent="Runtime checks completed. Results describe the simulators, not your car."}
+ const button=e.currentTarget;button.disabled=true;$("runtimemessage").textContent="Checking installed simulators and offline workers…";
+ try{await api("/api/integrations/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});await renderRepositories();$("runtimemessage").textContent="Runtime checks completed. These results do not establish vehicle or controller compatibility."}
  catch(err){$("runtimemessage").textContent=err.message}finally{button.disabled=false}
 });
 

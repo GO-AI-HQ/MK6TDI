@@ -13,6 +13,7 @@ from pathlib import Path
 REVISIONS = {
     "obd-mcp-server": "d317182138804af555214321bb57e9ec7139abfc",
     "obd2-mcp": "fa378ac836adef077ff0b0cef63bb6f38d06168a",
+    "OBD2-mcp2": "32a707b4fa3e6df75145da28a5b4933c8789af0d",
 }
 ROOT = Path("/opt/vehicle-upstreams")
 NODE = Path("/usr/local/bin/node")
@@ -24,7 +25,8 @@ def installed(name):
     try:
         manifest = json.loads((ROOT / "manifest.json").read_text())
         entry = manifest[name]
-        paths = [ROOT / "python/.venv/bin/obd-mcp"] if name == "obd-mcp-server" else [NODE, ROOT / "node/dist/index.js"]
+        paths = ([ROOT / "python/.venv/bin/obd-mcp"] if name == "obd-mcp-server" else
+                 [ROOT / "OBD2-mcp2/.venv/bin/python"] if name == "OBD2-mcp2" else [NODE, ROOT / "node/dist/index.js"])
         return entry == REVISIONS[name] and all(p.is_file() for p in paths)
     except (OSError, ValueError, KeyError):
         return False
@@ -62,14 +64,18 @@ class Rpc:
         raise ValueError("Upstream response limit exceeded")
 
     async def tool(self, name, arguments):
+        data = await self.value(name, arguments)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid upstream tool data")
+        return data
+
+    async def value(self, name, arguments):
         result = await self.send("tools/call", {"name": name, "arguments": arguments})
         if result.get("isError"):
             raise ValueError("Upstream tool failed")
         data = result.get("structuredContent")
         if data is None:
             data = json.loads(result["content"][0]["text"])
-        if not isinstance(data, dict):
-            raise ValueError("Invalid upstream tool data")
         return data
 
 
@@ -84,6 +90,8 @@ async def probe(name):
             config = Path(tmp) / "simulator.toml"
             config.write_text('[storage]\npath = "issues.sqlite3"\n[[vehicles]]\nid = "mechanic-simulator"\nname = "Synthetic acceptance vehicle"\ndriver = "simulator"\n')
             command = [str(ROOT / "python/.venv/bin/obd-mcp"), "stdio", "--config", str(config)]
+        elif name == "OBD2-mcp2":
+            command = [str(ROOT / "OBD2-mcp2/.venv/bin/python"), "-m", "obd_mcp.server", "--simulation"]
         else:
             command = [str(NODE), str(ROOT / "node/dist/index.js"), "--connection", "mock"]
             env["OBD2MCP_CONNECTION"] = "mock"
@@ -109,6 +117,23 @@ async def probe(name):
                     dtcs = await rpc.tool("obd_read_dtcs", args)
                     if len(pids["readings"]) != 2 or not all(x["source"] == "synthetic" for x in [*pids["readings"], *dtcs["dtcs"]]): raise ValueError("Synthetic provenance required")
                     verified = ["obd_list_vehicles", "obd_get_vehicle_status", "obd_read_standard_pids", "obd_read_dtcs"]
+                elif name == "OBD2-mcp2":
+                    expected={"get_connection_status","list_supported_sensors","read_sensor","read_dtc","clear_dtc","get_vehicle_info"}
+                    if names != expected: raise ValueError("Tool contract changed")
+                    connection=await rpc.tool("get_connection_status",{})
+                    if connection.get("simulation") is not True or connection.get("port")!="simulation" or not connection.get("connected"):
+                        raise ValueError("Simulator required")
+                    sensors=await rpc.value("list_supported_sensors",{})
+                    if isinstance(sensors,dict): sensors=sensors.get("result")
+                    if not isinstance(sensors,list) or not {"RPM","COOLANT_TEMP"}.issubset({s["name"] for s in sensors}): raise ValueError("Sensor discovery failed")
+                    readings=await rpc.value("read_sensor",{"sensors":["RPM","COOLANT_TEMP"]})
+                    if isinstance(readings,dict): readings=readings.get("result")
+                    if not isinstance(readings,list) or len(readings)!=2 or not all(isinstance(r.get("value"),(int,float)) and r.get("unit") for r in readings): raise ValueError("Sensor read failed")
+                    dtcs=await rpc.tool("read_dtc",{})
+                    if not dtcs.get("dtcs") or dtcs["count"]!=len(dtcs["dtcs"]): raise ValueError("DTC read failed")
+                    info=await rpc.tool("get_vehicle_info",{})
+                    if "SIMULATEDVIN00001" not in json.dumps(info): raise ValueError("Synthetic vehicle required")
+                    verified=["get_connection_status","list_supported_sensors","read_sensor","read_dtc","get_vehicle_info"]
                 else:
                     verified = ["read_dtcs", "read_freeze_frame", "read_live_data", "read_readiness"]
                     if len(names) != 20 or not set(verified).issubset(names): raise ValueError("Tool contract changed")
