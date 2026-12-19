@@ -96,6 +96,13 @@ with sync_playwright() as p:
     with page.expect_download() as download_info:
         page.locator("#decisionbrief").click()
     assert download_info.value.suggested_filename == "mechanic-decision-brief.txt"
+    page.locator("#evidenceworkspace > summary").click()
+    expect(page.locator("#labelbundlestatus")).to_contain_text("47 descriptions")
+    expect(page.locator("#labelbundlestatus")).to_contain_text("17 descriptions")
+    with page.expect_download() as bundle_download:
+        page.locator("#labeldownload").click()
+    assert bundle_download.value.suggested_filename == "mechanic-controller-labels.json"
+    page.locator("#evidenceworkspace > summary").click()
     page.locator("#costentry > summary").click()
     page.locator("#serviceentry > summary").click()
     if os.getenv("MECHANIC_SCREENSHOT_DIR"):

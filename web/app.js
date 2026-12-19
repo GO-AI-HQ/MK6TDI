@@ -175,6 +175,23 @@ $("labelpreview").addEventListener("submit",async e=>{
  }catch(err){host.textContent=err.message}
 });
 renderRepositories();
+async function showLabelBundle(){
+ try{
+  const profiles=await api("/api/profiles"),host=$("labelbundlestatus");host.replaceChildren();
+  for(const profile of Object.values(profiles)){
+   const pack=profile.label_bundle?.application;if(!pack)continue;
+   host.append(node("p",pack.name+" · "+pack.description_count+" descriptions · "+(pack.controller_identity_matches?"recorded controller matched":"controller identity needs review")),node("p",pack.applicability,"muted"));
+  }
+ }catch(err){$("labelbundlestatus").textContent=err.message}
+}
+$("labeldownload").addEventListener("click",async e=>{
+ const button=e.currentTarget;button.disabled=true;
+ try{
+  const data=await api("/api/labels/bundle"),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"})),a=node("a","");
+  a.href=url;a.download="mechanic-controller-labels.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(err){$("labelbundlestatus").textContent=err.message}finally{button.disabled=false}
+});
+showLabelBundle();
 $("validateruntimes").addEventListener("click",async e=>{
  const button=e.currentTarget;button.disabled=true;$("runtimemessage").textContent="Checking installed simulators…";
  try{await api("/api/integrations/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});await renderRepositories();$("runtimemessage").textContent="Runtime checks completed. Results describe the simulators, not your car."}

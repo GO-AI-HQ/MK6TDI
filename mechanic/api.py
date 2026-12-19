@@ -12,7 +12,7 @@ from mechanic.mcp_server import mcp, set_local_reader
 from mechanic.core import Record, FAULTS, normalize_code, assess
 from mechanic.store import records, save
 from mechanic.obdeleven import parse_chart
-from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance, upstreams
+from mechanic import openvag, repair, rockauto, procurement, vehicle, costing, maintenance, upstreams, label_bundle
 from mechanic.integrations import registry
 from mechanic.labels import preview_labels
 from mechanic.profiles import PROFILES
@@ -183,7 +183,14 @@ def chart_detail(chart_id:int):
 
 @app.get("/api/profiles", dependencies=[Depends(read_access)])
 def measurement_profiles():
-    return PROFILES
+    info=label_bundle.summary(correlate(records()).get("controller_identities",{}))
+    return {key:{**value,"label_bundle":{**{k:v for k,v in info.items() if k!="packs"},
+                  "application":next(p for p in info["packs"] if p["id"]==key)}} for key,value in PROFILES.items()}
+
+@app.get("/api/labels/bundle", dependencies=[Depends(read_access)])
+def download_controller_labels():
+    return JSONResponse(label_bundle.bundle(correlate(records()).get("controller_identities",{})),
+                        headers={"Content-Disposition":'attachment; filename="mechanic-controller-labels.json"'})
 
 @app.get("/api/diagnostics", dependencies=[Depends(read_access)])
 def diagnostic_intelligence():
