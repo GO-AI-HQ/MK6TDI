@@ -85,6 +85,18 @@ def validate_input(name, data):
         elif isinstance(v,list):
             for x in v: visit(x,depth+1)
     visit(data)
+    if name == "mcd-diag-rs":
+        # Repeating structures can expand a small schema into many rows.
+        # Bound the expansion before native code allocates the output vector.
+        def expanded(v):
+            if isinstance(v,dict):
+                repeat=256 if v.get("type") in {"STATIC-FIELD","DYNAMIC-LENGTH-FIELD","DYNAMIC-ENDMARKER-FIELD","END-OF-PDU-FIELD"} else 1
+                size=1+repeat*sum(expanded(x) for x in v.values())
+            elif isinstance(v,list): size=sum(expanded(x) for x in v)
+            else: size=1
+            if size>16000: raise ValueError("Offline schema expands beyond the preview limit")
+            return size
+        expanded(data.get("structure"))
     if name == "obdium":
         frames=data.get("frames")
         if not isinstance(frames,dict) or not frames or not set(frames).issubset({"010C","0104","0105"}):

@@ -67,6 +67,12 @@ def test_mismatched_manifest_cannot_reuse_offline_receipt(tmp_path,monkeypatch):
     assert offline.status("vag-tool")["status"]=="not installed"
 
 
+def test_small_repeating_schema_cannot_expand_without_bound():
+    structure={"parameters":[{"dop":{"type":"END-OF-PDU-FIELD","structure":{"parameters":[{"dop":{"type":"STATIC-FIELD","fixed_number_of_items":256,"structure":{"parameters":[]}}}]}}}]}
+    with pytest.raises(ValueError,match="expands"):
+        offline.validate_input("mcd-diag-rs",{"structure":structure,"bytes":[0]})
+
+
 def test_remote_empty_or_invalid_corpus_never_becomes_available(monkeypatch):
     monkeypatch.delenv("OPENVAG_DB_PATH",raising=False)
     monkeypatch.setenv("OPENVAG_URL","https://example.invalid")

@@ -234,7 +234,7 @@ async def offline_repository_preview(repository: str, request: Request):
     try:
         data=json.loads(raw)
         return await offline.run(repository,data)
-    except (ValueError, TypeError, KeyError, TimeoutError):
+    except (ValueError, TypeError, KeyError, TimeoutError, OSError):
         raise HTTPException(status_code=422, detail="Offline input could not be decoded. Check the example, supported format and worker status.") from None
 
 class LabelPreview(BaseModel):
